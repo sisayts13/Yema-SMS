@@ -1,4 +1,4 @@
-﻿
+
 import { stdin, stdout } from 'node:process'
 import { pool } from '../config/database'
 import bcrypt from 'bcryptjs'

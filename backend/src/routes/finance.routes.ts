@@ -3,11 +3,12 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
+import { requireRole } from '../middleware/authorize.middleware'
 
 const router = Router()
 
 // All Finance endpoints require authentication.
-router.use(authenticate)
+router.use(authenticate, requireRole('school_admin', 'accountant'))
 // GET /api/finance/students
 // Retrieve registered students for invoice creation.
 router.get('/students', async (_req, res) => {
@@ -67,7 +68,8 @@ const feeSchema = z.object({
 const invoiceSchema = z.object({
   studentId: z.string().trim().min(1).max(30),
   feeStructureId: z.string().regex(/^\d+$/),
-  amount: moneySchema,
+  // Optional: defaults to the fee structure amount.
+  amount: moneySchema.optional(),
   dueDate: dateSchema,
 })
 
@@ -299,7 +301,8 @@ router.post('/invoices', async (req, res) => {
          s.grade,
          f.id AS fee_structure_id,
          f.name AS fee_name,
-         f.grade AS fee_grade
+         f.grade AS fee_grade,
+         f.amount AS fee_amount
        FROM students s
        CROSS JOIN fee_structures f
        WHERE LOWER(s.student_id) = LOWER($1)
@@ -323,6 +326,21 @@ router.post('/invoices', async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'This fee structure does not apply to the selected student grade.',
+      })
+    }
+
+    // The fee structure defines the amount. Only a school administrator may
+    // issue an invoice for a different amount (for example a discount).
+    const feeAmount = Number(selected.fee_amount)
+    const invoiceAmount = invoice.amount ?? feeAmount
+
+    if (
+      Math.abs(invoiceAmount - feeAmount) > 0.000001 &&
+      res.locals.authUser.role !== 'school_admin'
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: `Invoices must use the fee structure amount of ETB ${feeAmount.toFixed(2)}. Only a school administrator can change the amount.`,
       })
     }
 
@@ -354,7 +372,7 @@ router.post('/invoices', async (req, res) => {
         selected.grade,
         selected.fee_structure_id,
         selected.fee_name,
-        invoice.amount,
+        invoiceAmount,
         invoice.dueDate,
         res.locals.authUser.id,
       ],

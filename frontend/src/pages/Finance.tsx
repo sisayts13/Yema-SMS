@@ -1,4 +1,6 @@
 
+import { API_BASE_URL } from '../config'
+import { useCurrentUser } from '../auth'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 
 type Frequency = 'Monthly' | 'Quarterly' | 'Yearly'
@@ -40,7 +42,6 @@ type StudentOption = {
   grade: string
 }
 
-const API_BASE_URL = 'http://localhost:5000'
 
 const grades = [
   'KG1',
@@ -92,6 +93,10 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 function Finance() {
+  const currentUser = useCurrentUser()
+  // The fee structure sets the amount; only administrators may override it.
+  const canEditInvoiceAmount = currentUser?.role === 'school_admin'
+
   const [activeTab, setActiveTab] = useState<Tab>('fees')
 
   const [fees, setFees] = useState<Fee[]>([])
@@ -718,15 +723,21 @@ function Finance() {
               </label>
               <input
                 required
-                className={inputClass}
+                className={canEditInvoiceAmount ? inputClass : `${inputClass} bg-slate-50`}
                 type="number"
                 min="0.01"
                 step="0.01"
                 value={invoiceAmount}
+                readOnly={!canEditInvoiceAmount}
                 disabled={submitting}
                 onChange={e => setInvoiceAmount(e.target.value)}
                 placeholder="Amount payable"
               />
+              {!canEditInvoiceAmount && (
+                <p className="mt-1 text-xs text-slate-500">
+                  The amount is set by the fee structure. Only a school administrator can change it.
+                </p>
+              )}
             </div>
 
             <div>

@@ -1,8 +1,8 @@
-﻿
+
+import { API_BASE_URL } from '../config'
 import { useEffect, useState, type FormEvent } from "react"
 import UsersManagement from "../components/UsersManagement";
 
-const API_BASE_URL = "http://localhost:5000"
 
 type Tab = "school" | "academic" | "finance" | "users" | "system"
 

@@ -1,5 +1,4 @@
-﻿
-import express from 'express'
+import express, { NextFunction, Request, Response } from 'express'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -16,12 +15,49 @@ import reportsRoutes from './routes/reports.routes'
 import settingsRoutes from './routes/settings.routes'
 import usersRoutes from './routes/users.routes'
 
+const isProduction = process.env.NODE_ENV === 'production'
+
+// Refuse to start without a usable signing secret.
+const jwtSecret = process.env.JWT_SECRET
+
+if (!jwtSecret) {
+  console.error('JWT_SECRET is not set. Add it to backend/.env and restart.')
+  process.exit(1)
+}
+
+if (jwtSecret.length < 32) {
+  const warning =
+    'JWT_SECRET is shorter than 32 characters. Use a long random value.'
+
+  if (isProduction) {
+    console.error(warning)
+    process.exit(1)
+  }
+
+  console.warn(`Warning: ${warning}`)
+}
+
 const app = express()
 
 const PORT = Number(process.env.PORT || 5000)
 const FRONTEND_URL = process.env.FRONTEND_URL
-  ? process.env.FRONTEND_URL.split(',')
+  ? process.env.FRONTEND_URL.split(',').map((origin) => origin.trim())
   : ['http://localhost:5173', 'http://localhost:5174']
+
+// When running behind a reverse proxy or load balancer, set TRUST_PROXY to
+// the number of proxies in front of the API (for example 1) so that rate
+// limiting sees real client IP addresses instead of the proxy's address.
+const trustProxy = process.env.TRUST_PROXY
+
+if (trustProxy) {
+  if (trustProxy === 'true') {
+    app.set('trust proxy', true)
+  } else if (/^\d+$/.test(trustProxy)) {
+    app.set('trust proxy', Number(trustProxy))
+  } else {
+    app.set('trust proxy', trustProxy)
+  }
+}
 
 app.use(helmet())
 
@@ -61,10 +97,46 @@ app.use('/api/assessments', assessmentsRoutes)
 app.use('/api/finance', financeRoutes)
 app.use('/api/reports', reportsRoutes)
 app.use('/api/settings', settingsRoutes)
+app.use('/api/users', usersRoutes)
+
+// Unknown API routes.
+app.use('/api', (_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'API endpoint not found.',
+  })
+})
+
+// Central error handler: always answer with JSON, never a stack trace.
+app.use((
+  error: Error & { type?: string; status?: number },
+  _req: Request,
+  res: Response,
+  _next: NextFunction,
+) => {
+  if (error.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      message: 'The request body is not valid JSON.',
+    })
+  }
+
+  if (error.type === 'entity.too.large') {
+    return res.status(413).json({
+      success: false,
+      message: 'The request body is too large.',
+    })
+  }
+
+  console.error('Unhandled error:', error)
+
+  return res.status(500).json({
+    success: false,
+    message: 'An unexpected error occurred.',
+  })
+})
 
 // Start server
 app.listen(PORT, () => {
   console.log(`Yema API running at http://localhost:${PORT}`)
 })
-
-app.use('/api/users', usersRoutes)

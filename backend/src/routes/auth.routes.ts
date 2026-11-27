@@ -1,13 +1,16 @@
-﻿
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import bcrypt from 'bcryptjs'
-import jwt from 'jsonwebtoken'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
+import { clearSession, issueSession } from '../config/session'
 
 const router = Router()
+
+// Compared against when an account does not exist, so that a login attempt
+// takes about the same time whether or not the username is valid.
+const TIMING_EQUALIZER_HASH = bcrypt.hashSync('yema-timing-equalizer', 12)
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -17,6 +20,20 @@ const loginLimiter = rateLimit({
   message: {
     success: false,
     message: 'Too many login attempts. Please try again later.',
+  },
+})
+
+// Limits guesses of the current password from a signed-in session.
+// Keyed by user id (set by `authenticate`), not by IP address.
+const changePasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (_req, res) => `user:${res.locals.authUser?.id ?? 'anonymous'}`,
+  message: {
+    success: false,
+    message: 'Too many password change attempts. Please try again later.',
   },
 })
 
@@ -57,6 +74,8 @@ router.post('/login', loginLimiter, async (req, res) => {
     const user = result.rows[0]
 
     if (!user || !user.is_active) {
+      await bcrypt.compare(password, TIMING_EQUALIZER_HASH)
+
       return res.status(401).json({
         success: false,
         message: 'Invalid username/email or password.',
@@ -75,9 +94,13 @@ router.post('/login', loginLimiter, async (req, res) => {
       })
     }
 
-    const jwtSecret = process.env.JWT_SECRET
+    const issued = issueSession(res, {
+      id: user.id,
+      role: user.role,
+      mustChangePassword: user.must_change_password,
+    })
 
-    if (!jwtSecret) {
+    if (!issued) {
       console.error('JWT_SECRET is not configured.')
 
       return res.status(500).json({
@@ -86,28 +109,10 @@ router.post('/login', loginLimiter, async (req, res) => {
       })
     }
 
-    const token = jwt.sign(
-      {
-        sub: String(user.id),
-        role: user.role,
-        mustChangePassword: user.must_change_password,
-      },
-      jwtSecret,
-      { expiresIn: 900 },
-    )
-
     await pool.query(
       'UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = $1',
       [user.id],
     )
-
-    res.cookie('yema_access_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 15 * 60 * 1000,
-      path: '/',
-    })
 
     return res.status(200).json({
       success: true,
@@ -135,117 +140,109 @@ router.post('/login', loginLimiter, async (req, res) => {
 })
 
 // POST /api/auth/change-password
-router.post('/change-password', authenticate, async (req, res) => {
-  try {
-    const validation = changePasswordSchema.safeParse(req.body)
+router.post(
+  '/change-password',
+  authenticate,
+  changePasswordLimiter,
+  async (req, res) => {
+    try {
+      if (!process.env.JWT_SECRET) {
+        console.error('JWT_SECRET is not configured.')
 
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: 'New password must contain between 12 and 128 characters.',
+        return res.status(500).json({
+          success: false,
+          message: 'Authentication service is not configured.',
+        })
+      }
+
+      const validation = changePasswordSchema.safeParse(req.body)
+
+      if (!validation.success) {
+        return res.status(400).json({
+          success: false,
+          message: 'New password must contain between 12 and 128 characters.',
+        })
+      }
+
+      const { currentPassword, newPassword } = validation.data
+      const authUser = res.locals.authUser
+
+      const result = await pool.query(
+        `SELECT id, password_hash, is_active
+         FROM users
+         WHERE id = $1`,
+        [authUser.id],
+      )
+
+      const user = result.rows[0]
+
+      if (!user || !user.is_active) {
+        clearSession(res)
+
+        return res.status(401).json({
+          success: false,
+          message: 'User account is unavailable.',
+        })
+      }
+
+      const passwordMatches = await bcrypt.compare(
+        currentPassword,
+        user.password_hash,
+      )
+
+      if (!passwordMatches) {
+        return res.status(400).json({
+          success: false,
+          message: 'Current password is incorrect.',
+        })
+      }
+
+      const samePassword = await bcrypt.compare(
+        newPassword,
+        user.password_hash,
+      )
+
+      if (samePassword) {
+        return res.status(400).json({
+          success: false,
+          message:
+            'Your new password must be different from your current password.',
+        })
+      }
+
+      const passwordHash = await bcrypt.hash(newPassword, 12)
+
+      await pool.query(
+        `UPDATE users
+         SET password_hash = $1,
+             must_change_password = FALSE,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2`,
+        [passwordHash, authUser.id],
+      )
+
+      // Issue a new token without the first-login restriction.
+      issueSession(res, {
+        id: user.id,
+        role: authUser.role,
+        mustChangePassword: false,
       })
-    }
 
-    const { currentPassword, newPassword } = validation.data
-    const authUser = res.locals.authUser
-
-    const result = await pool.query(
-      `SELECT id, password_hash, is_active
-       FROM users
-       WHERE id = $1`,
-      [authUser.id],
-    )
-
-    const user = result.rows[0]
-
-    if (!user || !user.is_active) {
-      res.clearCookie('yema_access_token', { path: '/' })
-
-      return res.status(401).json({
-        success: false,
-        message: 'User account is unavailable.',
+      return res.status(200).json({
+        success: true,
+        message: 'Password changed successfully. You can now access Yema.',
+        mustChangePassword: false,
       })
-    }
-
-    const passwordMatches = await bcrypt.compare(
-      currentPassword,
-      user.password_hash,
-    )
-
-    if (!passwordMatches) {
-      return res.status(400).json({
-        success: false,
-        message: 'Current password is incorrect.',
-      })
-    }
-
-    const samePassword = await bcrypt.compare(
-      newPassword,
-      user.password_hash,
-    )
-
-    if (samePassword) {
-      return res.status(400).json({
-        success: false,
-        message: 'Your new password must be different from your current password.',
-      })
-    }
-
-    const passwordHash = await bcrypt.hash(newPassword, 12)
-
-    await pool.query(
-      `UPDATE users
-       SET password_hash = $1,
-           must_change_password = FALSE,
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $2`,
-      [passwordHash, authUser.id],
-    )
-
-    const jwtSecret = process.env.JWT_SECRET
-
-    if (!jwtSecret) {
-      console.error('JWT_SECRET is not configured.')
+    } catch (error) {
+      console.error('Change password error:', error)
 
       return res.status(500).json({
         success: false,
-        message: 'Authentication service is not configured.',
+        message: 'Unable to change password.',
       })
     }
-
-    // Issue a new token without the first-login restriction.
-    const token = jwt.sign(
-      {
-        sub: String(user.id),
-        role: authUser.role,
-        mustChangePassword: false,
-      },
-      jwtSecret,
-      { expiresIn: 900 },
-    )
-
-    res.cookie('yema_access_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 15 * 60 * 1000,
-      path: '/',
-    })
-
-    return res.status(200).json({
-      success: true,
-      message: 'Password changed successfully. You can now access Yema.',
-      mustChangePassword: false,
-    })
-  } catch (error) {
-    console.error('Change password error:', error)
-
-    return res.status(500).json({
-      success: false,
-      message: 'Unable to change password.',
-    })
-  }
-})
+  },
+)
 
 // GET /api/auth/me
 router.get('/me', authenticate, async (_req, res) => {
@@ -263,7 +260,7 @@ router.get('/me', authenticate, async (_req, res) => {
     const user = result.rows[0]
 
     if (!user || !user.is_active) {
-      res.clearCookie('yema_access_token', { path: '/' })
+      clearSession(res)
 
       return res.status(401).json({
         success: false,
@@ -295,12 +292,7 @@ router.get('/me', authenticate, async (_req, res) => {
 
 // POST /api/auth/logout
 router.post('/logout', (_req, res) => {
-  res.clearCookie('yema_access_token', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-  })
+  clearSession(res)
 
   return res.status(200).json({
     success: true,

@@ -3,11 +3,12 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
+import { requireRoleForWrites } from '../middleware/authorize.middleware'
 
 const router = Router()
 
 // Require authentication for every subject endpoint.
-router.use(authenticate)
+router.use(authenticate, requireRoleForWrites('school_admin', 'registrar'))
 
 const subjectSchema = z.object({
   name: z.string().trim().min(1).max(150),

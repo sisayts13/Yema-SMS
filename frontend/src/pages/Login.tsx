@@ -1,4 +1,5 @@
-﻿
+
+import { API_BASE_URL } from '../config'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -10,7 +11,6 @@ import {
   ArrowRight,
 } from 'lucide-react'
 
-const API_BASE_URL = 'http://localhost:5000'
 
 interface LoginResponse {
   success?: boolean
@@ -28,7 +28,11 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(() =>
+    new URLSearchParams(window.location.search).has('expired')
+      ? 'Your session has expired. Please sign in again.'
+      : ''
+  )
   const [isLoading, setIsLoading] = useState(false)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {

@@ -1,6 +1,6 @@
+import { API_BASE_URL } from '../config'
 import { useEffect, useState, type FormEvent } from "react"
 
-const API_BASE_URL = "http://localhost:5000"
 
 type UserRole = "school_admin" | "registrar" | "teacher" | "accountant"
 

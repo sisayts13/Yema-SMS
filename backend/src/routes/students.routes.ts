@@ -3,11 +3,12 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
+import { requireRoleForWrites } from '../middleware/authorize.middleware'
 
 const router = Router()
 
 // Require authentication for every student endpoint.
-router.use(authenticate)
+router.use(authenticate, requireRoleForWrites('school_admin', 'registrar'))
 
 // Payment status is deliberately excluded.
 // Finance and PostgreSQL triggers are its source of truth.

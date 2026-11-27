@@ -493,6 +493,7 @@ router.patch('/:id/password', async (req, res) => {
     const result = await client.query(
       `UPDATE users
        SET password_hash = $1,
+           must_change_password = TRUE,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $2
        RETURNING id`,

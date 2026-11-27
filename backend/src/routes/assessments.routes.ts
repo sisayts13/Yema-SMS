@@ -3,11 +3,12 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
+import { requireRoleForWrites } from '../middleware/authorize.middleware'
 
 const router = Router()
 
 // Authentication required for every assessment endpoint.
-router.use(authenticate)
+router.use(authenticate, requireRoleForWrites('school_admin', 'teacher'))
 
 const validDate = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)

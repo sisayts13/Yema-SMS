@@ -3,11 +3,12 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
+import { requireRoleForWrites } from '../middleware/authorize.middleware'
 
 const router = Router()
 
 // Require authentication for every teacher endpoint.
-router.use(authenticate)
+router.use(authenticate, requireRoleForWrites('school_admin', 'registrar'))
 
 const teacherSchema = z.object({
   teacherId: z.string().trim().min(1).max(30),

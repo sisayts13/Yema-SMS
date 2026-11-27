@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config'
 ﻿import { useEffect, useMemo, useState } from 'react'
 import {
   FileBarChart,
@@ -45,9 +46,6 @@ type ReportsApiResponse = {
   }>
 }
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'http://localhost:5000'
-).replace(/\/+$/, '')
 
 const categories: {
   name: ReportCategory

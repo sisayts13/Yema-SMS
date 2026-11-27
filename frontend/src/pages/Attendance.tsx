@@ -1,4 +1,5 @@
 
+import { API_BASE_URL } from '../config'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 
 type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Excused'
@@ -28,7 +29,6 @@ type AttendanceForm = {
   remarks: string
 }
 
-const API_BASE_URL = 'http://localhost:5000'
 
 function getToday() {
   const date = new Date()

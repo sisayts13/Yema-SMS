@@ -1,4 +1,5 @@
-﻿
+
+import { API_BASE_URL } from '../config'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   BookOpen,
@@ -34,7 +35,6 @@ type SubjectPayload = {
   status: 'Active' | 'Inactive'
 }
 
-const API_BASE_URL = 'http://localhost:5000'
 
 const gradeOptions = [
   'KG1', 'KG2',

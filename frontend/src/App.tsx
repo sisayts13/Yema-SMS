@@ -1,5 +1,6 @@
-﻿
-import { useEffect, useState } from 'react'
+
+import { API_BASE_URL } from './config'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import {
   LayoutDashboard,
@@ -16,6 +17,7 @@ import {
   Search,
   Menu,
   LogOut,
+  type LucideIcon,
 } from 'lucide-react'
 
 import {
@@ -29,6 +31,9 @@ import {
 } from 'react-router-dom'
 
 import Login from './pages/Login'
+import ChangePassword from './pages/ChangePassword'
+import { AuthContext, useCurrentUser, type AuthUser } from './auth'
+import { canAccessPage, type PageKey } from './permissions'
 import Dashboard from './pages/Dashboard'
 import Students from './pages/Students'
 import Teachers from './pages/Teachers'
@@ -40,18 +45,10 @@ import Finance from './pages/Finance'
 import Assessments from './pages/Assessments'
 import Settings from './pages/Settings'
 
-const API_BASE_URL = 'http://localhost:5000'
-
-interface AuthUser {
-  id: string | number
-  username: string
-  email: string | null
-  fullName: string
-  role: string
-}
 
 interface ProfileResponse {
   success: boolean
+  mustChangePassword?: boolean
   user?: AuthUser
 }
 
@@ -61,6 +58,7 @@ function ProtectedLayout() {
   const [checking, setChecking] = useState(true)
   const [authenticated, setAuthenticated] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
+  const [mustChangePassword, setMustChangePassword] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
 
@@ -89,6 +87,11 @@ function ProtectedLayout() {
         if (isMounted) {
           if (result.success && result.user) {
             setCurrentUser(result.user)
+            setMustChangePassword(
+              Boolean(
+                result.mustChangePassword ?? result.user.mustChangePassword,
+              ),
+            )
             setAuthenticated(true)
           } else {
             setAuthenticated(false)
@@ -148,18 +151,28 @@ function ProtectedLayout() {
     }
   }
 
-  const menuItems = [
-    { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-    { name: 'Students', path: '/students', icon: Users },
-    { name: 'Teachers', path: '/teachers', icon: GraduationCap },
-    { name: 'Academics', path: '/academics', icon: BookOpen },
-    { name: 'Subjects', path: '/subjects', icon: Library },
-    { name: 'Attendance', path: '/attendance', icon: CalendarDays },
-    { name: 'Finance', path: '/finance', icon: Wallet },
-    { name: 'Assessments', path: '/assessments', icon: ClipboardCheck },
-    { name: 'Reports', path: '/reports', icon: FileBarChart },
-    { name: 'Settings', path: '/settings', icon: SettingsIcon },
+  const menuItems: Array<{
+    name: string
+    path: string
+    page: PageKey
+    icon: LucideIcon
+  }> = [
+    { name: 'Dashboard', path: '/dashboard', page: 'dashboard', icon: LayoutDashboard },
+    { name: 'Students', path: '/students', page: 'students', icon: Users },
+    { name: 'Teachers', path: '/teachers', page: 'teachers', icon: GraduationCap },
+    { name: 'Academics', path: '/academics', page: 'academics', icon: BookOpen },
+    { name: 'Subjects', path: '/subjects', page: 'subjects', icon: Library },
+    { name: 'Attendance', path: '/attendance', page: 'attendance', icon: CalendarDays },
+    { name: 'Finance', path: '/finance', page: 'finance', icon: Wallet },
+    { name: 'Assessments', path: '/assessments', page: 'assessments', icon: ClipboardCheck },
+    { name: 'Reports', path: '/reports', page: 'reports', icon: FileBarChart },
+    { name: 'Settings', path: '/settings', page: 'settings', icon: SettingsIcon },
   ]
+
+  // Show only the pages this user's role may open.
+  const visibleMenuItems = menuItems.filter((item) =>
+    canAccessPage(currentUser?.role ?? '', item.page),
+  )
 
   if (checking) {
     return (
@@ -176,6 +189,12 @@ function ProtectedLayout() {
 
   if (!authenticated) {
     return <Navigate to="/" replace />
+  }
+
+  // The API blocks every module until the password is changed, so send the
+  // user to the change-password page instead of showing pages that would fail.
+  if (mustChangePassword) {
+    return <Navigate to="/change-password" replace />
   }
 
   const initials =
@@ -204,7 +223,7 @@ function ProtectedLayout() {
         </div>
 
         <nav className="space-y-1 p-4">
-          {menuItems.map((item) => {
+          {visibleMenuItems.map((item) => {
             const Icon = item.icon
 
             return (
@@ -319,11 +338,31 @@ function ProtectedLayout() {
 
         {/* Module pages */}
         <main className="p-6">
-          <Outlet />
+          <AuthContext.Provider value={currentUser}>
+            <Outlet />
+          </AuthContext.Provider>
         </main>
       </div>
     </div>
   )
+}
+
+// Sends the user back to the dashboard when their role may not open a page.
+// The API enforces the same rules; this only avoids showing pages that fail.
+function RequirePage({
+  page,
+  children,
+}: {
+  page: PageKey
+  children: ReactNode
+}) {
+  const user = useCurrentUser()
+
+  if (!user || !canAccessPage(user.role, page)) {
+    return <Navigate to="/dashboard" replace />
+  }
+
+  return <>{children}</>
 }
 
 function App() {
@@ -334,18 +373,51 @@ function App() {
         {/* Public route */}
         <Route path="/" element={<Login />} />
 
+        {/* Signed-in users who must set a new password (outside the layout) */}
+        <Route path="/change-password" element={<ChangePassword />} />
+
         {/* Protected routes */}
         <Route element={<ProtectedLayout />}>
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/students" element={<Students />} />
-          <Route path="/teachers" element={<Teachers />} />
-          <Route path="/academics" element={<Academics />} />
-          <Route path="/subjects" element={<Subjects />} />
-          <Route path="/attendance" element={<Attendance />} />
-          <Route path="/finance" element={<Finance />} />
-          <Route path="/assessments" element={<Assessments />} />
-          <Route path="/reports" element={<Reports />} />
-          <Route path="/settings" element={<Settings />} />
+          <Route
+            path="/dashboard"
+            element={<RequirePage page="dashboard"><Dashboard /></RequirePage>}
+          />
+          <Route
+            path="/students"
+            element={<RequirePage page="students"><Students /></RequirePage>}
+          />
+          <Route
+            path="/teachers"
+            element={<RequirePage page="teachers"><Teachers /></RequirePage>}
+          />
+          <Route
+            path="/academics"
+            element={<RequirePage page="academics"><Academics /></RequirePage>}
+          />
+          <Route
+            path="/subjects"
+            element={<RequirePage page="subjects"><Subjects /></RequirePage>}
+          />
+          <Route
+            path="/attendance"
+            element={<RequirePage page="attendance"><Attendance /></RequirePage>}
+          />
+          <Route
+            path="/finance"
+            element={<RequirePage page="finance"><Finance /></RequirePage>}
+          />
+          <Route
+            path="/assessments"
+            element={<RequirePage page="assessments"><Assessments /></RequirePage>}
+          />
+          <Route
+            path="/reports"
+            element={<RequirePage page="reports"><Reports /></RequirePage>}
+          />
+          <Route
+            path="/settings"
+            element={<RequirePage page="settings"><Settings /></RequirePage>}
+          />
         </Route>
 
         {/* Unknown routes */}
