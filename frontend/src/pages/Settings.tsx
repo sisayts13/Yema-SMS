@@ -1,394 +1,647 @@
-﻿import { useState, type FormEvent } from "react"
+﻿
+import { useEffect, useState, type FormEvent } from "react"
+import UsersManagement from "../components/UsersManagement";
+
+const API_BASE_URL = "http://localhost:5000"
 
 type Tab = "school" | "academic" | "finance" | "users" | "system"
 
-type UserAccount = {
-  id: number
-  name: string
-  email: string
-  role: string
-  status: "Active" | "Inactive"
+type SettingsData = {
+  school: {
+    schoolName: string
+    schoolAddress: string
+    schoolPhone: string
+    schoolEmail: string
+    schoolWebsite: string
+  }
+  academic: {
+    academicYear: string
+    currentTerm: string
+    passMark: number
+    gradingSystem: string
+  }
+  finance: {
+    currency: string
+    paymentMethods: string[]
+    receiptPrefix: string
+  }
+  system: {
+    dateFormat: string
+    language: string
+    notifications: boolean
+    emailNotifications: boolean
+  }
 }
 
+const defaultSettings: SettingsData = {
+  school: {
+    schoolName: "Yema School",
+    schoolAddress: "",
+    schoolPhone: "",
+    schoolEmail: "",
+    schoolWebsite: "",
+  },
+  academic: {
+    academicYear: "2026/2027",
+    currentTerm: "Term 1",
+    passMark: 50,
+    gradingSystem: "Percentage",
+  },
+  finance: {
+    currency: "ETB",
+    paymentMethods: ["Cash", "Bank Transfer", "Mobile Banking"],
+    receiptPrefix: "YEMA",
+  },
+  system: {
+    dateFormat: "DD/MM/YYYY",
+    language: "English",
+    notifications: true,
+    emailNotifications: false,
+  },
+}
+
+const tabs: { id: Tab; label: string }[] = [
+  { id: "school", label: "School Profile" },
+  { id: "academic", label: "Academic" },
+  { id: "finance", label: "Finance" },
+  { id: "users", label: "Users" },
+  { id: "system", label: "System" },
+]
+
 const inputClass =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+  "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+
+const labelClass = "mb-1.5 block text-sm font-medium text-gray-700"
 
 const buttonClass =
-  "rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+  "rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
 
-function Settings() {
+export default function Settings() {
   const [activeTab, setActiveTab] = useState<Tab>("school")
+  const [settings, setSettings] = useState<SettingsData>(defaultSettings)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [message, setMessage] = useState("")
+  const [error, setError] = useState("")
 
-  const [schoolName, setSchoolName] = useState("Yema School")
-  const [schoolAddress, setSchoolAddress] = useState("")
-  const [schoolPhone, setSchoolPhone] = useState("")
-  const [schoolEmail, setSchoolEmail] = useState("")
-  const [schoolWebsite, setSchoolWebsite] = useState("")
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        setIsLoading(true)
+        setError("")
 
-  const [academicYear, setAcademicYear] = useState("2026/2027")
-  const [currentTerm, setCurrentTerm] = useState("Term 1")
-  const [passMark, setPassMark] = useState("50")
-  const [gradingSystem, setGradingSystem] = useState("Percentage")
+        const response = await fetch(`${API_BASE_URL}/api/settings`, {
+          method: "GET",
+          credentials: "include",
+        })
 
-  const [currency, setCurrency] = useState("ETB")
-  const [paymentMethods, setPaymentMethods] = useState<string[]>([
-    "Cash",
-    "Bank Transfer",
-    "Mobile Banking",
-  ])
-  const [receiptPrefix, setReceiptPrefix] = useState("YEMA")
+        const result = await response.json()
 
-  const [dateFormat, setDateFormat] = useState("DD/MM/YYYY")
-  const [language, setLanguage] = useState("English")
-  const [notifications, setNotifications] = useState(true)
-  const [emailNotifications, setEmailNotifications] = useState(false)
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Unable to load settings.")
+        }
 
-  const [users, setUsers] = useState<UserAccount[]>([])
-  const [showUserForm, setShowUserForm] = useState(false)
-  const [userName, setUserName] = useState("")
-  const [userEmail, setUserEmail] = useState("")
-  const [userRole, setUserRole] = useState("Teacher")
+        setSettings({
+          school: {
+            ...defaultSettings.school,
+            ...(result.settings?.school || {}),
+          },
+          academic: {
+            ...defaultSettings.academic,
+            ...(result.settings?.academic || {}),
+          },
+          finance: {
+            ...defaultSettings.finance,
+            ...(result.settings?.finance || {}),
+          },
+          system: {
+            ...defaultSettings.system,
+            ...(result.settings?.system || {}),
+          },
+        })
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to connect to the settings service."
+        )
+      } finally {
+        setIsLoading(false)
+      }
+    }
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "school", label: "School Profile" },
-    { id: "academic", label: "Academic" },
-    { id: "finance", label: "Finance" },
-    { id: "users", label: "Users" },
-    { id: "system", label: "System" },
-  ]
+    loadSettings()
+  }, [])
+
+  const updateSetting = <
+    K extends keyof SettingsData,
+    F extends keyof SettingsData[K]
+  >(
+    category: K,
+    field: F,
+    value: SettingsData[K][F]
+  ) => {
+    setSettings((previous) => ({
+      ...previous,
+      [category]: {
+        ...previous[category],
+        [field]: value,
+      },
+    }))
+  }
+
+  const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+
+    if (activeTab === "users") return
+
+    setIsSaving(true)
+    setMessage("")
+    setError("")
+
+    try {
+      const category = activeTab
+      const response = await fetch(
+        `${API_BASE_URL}/api/settings/${category}`,
+        {
+          method: "PUT",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            settings: settings[category],
+          }),
+        }
+      )
+
+      const result = await response.json()
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to save settings.")
+      }
+
+      setMessage("Settings saved successfully.")
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "An error occurred while saving settings."
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
 
   const togglePaymentMethod = (method: string) => {
-    setPaymentMethods((current) =>
-      current.includes(method)
-        ? current.filter((item) => item !== method)
-        : [...current, method]
-    )
+    const current = settings.finance.paymentMethods
+
+    const updated = current.includes(method)
+      ? current.filter((item) => item !== method)
+      : [...current, method]
+
+    updateSetting("finance", "paymentMethods", updated)
   }
 
-  const addUser = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const renderSchoolProfile = () => (
+    <form onSubmit={saveSettings} className="space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">
+          School Profile
+        </h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Manage your school's basic information.
+        </p>
+      </div>
 
-    if (!userName.trim() || !userEmail.trim()) {
-      setMessage("Enter the user's name and email address.")
-      return
-    }
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div>
+          <label className={labelClass}>School Name</label>
+          <input
+            className={inputClass}
+            value={settings.school.schoolName}
+            onChange={(e) =>
+              updateSetting("school", "schoolName", e.target.value)
+            }
+            required
+          />
+        </div>
 
-    if (users.some((user) => user.email.toLowerCase() === userEmail.trim().toLowerCase())) {
-      setMessage("A user with this email address already exists.")
-      return
-    }
+        <div>
+          <label className={labelClass}>Phone Number</label>
+          <input
+            className={inputClass}
+            value={settings.school.schoolPhone}
+            onChange={(e) =>
+              updateSetting("school", "schoolPhone", e.target.value)
+            }
+          />
+        </div>
 
-    setUsers((current) => [
-      ...current,
-      {
-        id: Date.now(),
-        name: userName.trim(),
-        email: userEmail.trim(),
-        role: userRole,
-        status: "Active",
-      },
-    ])
+        <div>
+          <label className={labelClass}>Email Address</label>
+          <input
+            type="email"
+            className={inputClass}
+            value={settings.school.schoolEmail}
+            onChange={(e) =>
+              updateSetting("school", "schoolEmail", e.target.value)
+            }
+          />
+        </div>
 
-    setUserName("")
-    setUserEmail("")
-    setUserRole("Teacher")
-    setShowUserForm(false)
-    setMessage("User account record added.")
-  }
+        <div>
+          <label className={labelClass}>Website</label>
+          <input
+            className={inputClass}
+            value={settings.school.schoolWebsite}
+            onChange={(e) =>
+              updateSetting("school", "schoolWebsite", e.target.value)
+            }
+            placeholder="https://example.com"
+          />
+        </div>
 
-  const toggleUserStatus = (id: number) => {
-    setUsers((current) =>
-      current.map((user) =>
-        user.id === id
-          ? { ...user, status: user.status === "Active" ? "Inactive" : "Active" }
-          : user
-      )
-    )
-    setMessage("User status updated.")
-  }
+        <div className="md:col-span-2">
+          <label className={labelClass}>School Address</label>
+          <textarea
+            className={inputClass}
+            rows={3}
+            value={settings.school.schoolAddress}
+            onChange={(e) =>
+              updateSetting("school", "schoolAddress", e.target.value)
+            }
+          />
+        </div>
+      </div>
 
-  const deleteUser = (id: number) => {
-    setUsers((current) => current.filter((user) => user.id !== id))
-    setMessage("User record deleted.")
-  }
-
-  const saveSettings = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setMessage("Settings saved in this page's temporary state. Persistent saving will be implemented with the database.")
-  }
-
-  const tabButton = (tab: Tab, label: string) => (
-    <button
-      key={tab}
-      type="button"
-      onClick={() => {
-        setActiveTab(tab)
-        setMessage("")
-      }}
-      className={`rounded-lg px-4 py-2 text-sm font-medium ${
-        activeTab === tab
-          ? "bg-blue-600 text-white"
-          : "bg-white text-slate-600 hover:bg-slate-100"
-      }`}
-    >
-      {label}
-    </button>
+      <button
+        className={buttonClass}
+        type="submit"
+        disabled={isSaving || isLoading}
+      >
+        {isSaving ? "Saving..." : "Save School Profile"}
+      </button>
+    </form>
   )
+
+  const renderAcademicSettings = () => (
+    <form onSubmit={saveSettings} className="space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">
+          Academic Settings
+        </h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Configure the academic year, terms, and grading system.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div>
+          <label className={labelClass}>Academic Year</label>
+          <input
+            className={inputClass}
+            value={settings.academic.academicYear}
+            onChange={(e) =>
+              updateSetting("academic", "academicYear", e.target.value)
+            }
+            required
+          />
+        </div>
+
+        <div>
+          <label className={labelClass}>Current Term</label>
+          <select
+            className={inputClass}
+            value={settings.academic.currentTerm}
+            onChange={(e) =>
+              updateSetting("academic", "currentTerm", e.target.value)
+            }
+          >
+            <option value="Term 1">Term 1</option>
+            <option value="Term 2">Term 2</option>
+            <option value="Term 3">Term 3</option>
+            <option value="Semester 1">Semester 1</option>
+            <option value="Semester 2">Semester 2</option>
+          </select>
+        </div>
+
+        <div>
+          <label className={labelClass}>Pass Mark (%)</label>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            className={inputClass}
+            value={settings.academic.passMark}
+            onChange={(e) =>
+              updateSetting(
+                "academic",
+                "passMark",
+                Number(e.target.value)
+              )
+            }
+            required
+          />
+        </div>
+
+        <div>
+          <label className={labelClass}>Grading System</label>
+          <select
+            className={inputClass}
+            value={settings.academic.gradingSystem}
+            onChange={(e) =>
+              updateSetting("academic", "gradingSystem", e.target.value)
+            }
+          >
+            <option value="Percentage">Percentage</option>
+            <option value="Letter Grade">Letter Grade</option>
+            <option value="GPA">GPA</option>
+          </select>
+        </div>
+      </div>
+
+      <button
+        className={buttonClass}
+        type="submit"
+        disabled={isSaving || isLoading}
+      >
+        {isSaving ? "Saving..." : "Save Academic Settings"}
+      </button>
+    </form>
+  )
+
+  const renderFinanceSettings = () => (
+    <form onSubmit={saveSettings} className="space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">
+          Finance Settings
+        </h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Configure school currency, payment methods, and receipt settings.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div>
+          <label className={labelClass}>Currency</label>
+          <select
+            className={inputClass}
+            value={settings.finance.currency}
+            onChange={(e) =>
+              updateSetting("finance", "currency", e.target.value)
+            }
+          >
+            <option value="ETB">ETB - Ethiopian Birr</option>
+            <option value="USD">USD - US Dollar</option>
+          </select>
+        </div>
+
+        <div>
+          <label className={labelClass}>Receipt Prefix</label>
+          <input
+            className={inputClass}
+            value={settings.finance.receiptPrefix}
+            onChange={(e) =>
+              updateSetting("finance", "receiptPrefix", e.target.value)
+            }
+            required
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className={labelClass}>Accepted Payment Methods</label>
+
+        <div className="mt-3 space-y-3">
+          {["Cash", "Bank Transfer", "Mobile Banking"].map((method) => (
+            <label
+              key={method}
+              className="flex cursor-pointer items-center gap-3 text-sm text-gray-700"
+            >
+              <input
+                type="checkbox"
+                checked={settings.finance.paymentMethods.includes(method)}
+                onChange={() => togglePaymentMethod(method)}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600"
+              />
+              {method}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <button
+        className={buttonClass}
+        type="submit"
+        disabled={isSaving || isLoading}
+      >
+        {isSaving ? "Saving..." : "Save Finance Settings"}
+      </button>
+    </form>
+  )
+
+  const renderUsers = () => <UsersManagement />; (     
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">
+          User Management
+        </h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Manage staff accounts and system access.
+        </p>
+      </div>
+
+      <div className="rounded-lg border border-blue-200 bg-blue-50 p-5">
+        <h3 className="font-medium text-blue-900">
+          User account management
+        </h3>
+        <p className="mt-2 text-sm leading-6 text-blue-800">
+          User account creation, role assignment, account activation, and
+          password management will be connected to the backend separately.
+          This page does not create temporary or fake login accounts.
+        </p>
+      </div>
+
+      <div className="rounded-lg border border-gray-200 p-5">
+        <h3 className="font-medium text-gray-900">Supported system roles</h3>
+        <ul className="mt-3 space-y-2 text-sm text-gray-600">
+          <li>• School Administrator</li>
+          <li>• Registrar</li>
+          <li>• Teacher</li>
+          <li>• Accountant</li>
+        </ul>
+      </div>
+    </div>
+  )
+
+  const renderSystemSettings = () => (
+    <form onSubmit={saveSettings} className="space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">
+          System Settings
+        </h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Configure language, date format, and notifications.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div>
+          <label className={labelClass}>Language</label>
+          <select
+            className={inputClass}
+            value={settings.system.language}
+            onChange={(e) =>
+              updateSetting("system", "language", e.target.value)
+            }
+          >
+            <option value="English">English</option>
+            <option value="Amharic">Amharic</option>
+            <option value="Afaan Oromo">Afaan Oromo</option>
+          </select>
+        </div>
+
+        <div>
+          <label className={labelClass}>Date Format</label>
+          <select
+            className={inputClass}
+            value={settings.system.dateFormat}
+            onChange={(e) =>
+              updateSetting("system", "dateFormat", e.target.value)
+            }
+          >
+            <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+            <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+            <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-gray-200 p-4">
+          <div>
+            <p className="text-sm font-medium text-gray-900">
+              System Notifications
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              Enable notifications within the application.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.system.notifications}
+            onChange={(e) =>
+              updateSetting("system", "notifications", e.target.checked)
+            }
+            className="h-4 w-4 rounded border-gray-300 text-blue-600"
+          />
+        </label>
+
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-gray-200 p-4">
+          <div>
+            <p className="text-sm font-medium text-gray-900">
+              Email Notifications
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              Enable email notification preferences.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.system.emailNotifications}
+            onChange={(e) =>
+              updateSetting(
+                "system",
+                "emailNotifications",
+                e.target.checked
+              )
+            }
+            className="h-4 w-4 rounded border-gray-300 text-blue-600"
+          />
+        </label>
+      </div>
+
+      <button
+        className={buttonClass}
+        type="submit"
+        disabled={isSaving || isLoading}
+      >
+        {isSaving ? "Saving..." : "Save System Settings"}
+      </button>
+    </form>
+  )
+
+  const renderActiveTab = () => {
+    switch (activeTab) {
+      case "school":
+        return renderSchoolProfile()
+      case "academic":
+        return renderAcademicSettings()
+      case "finance":
+        return renderFinanceSettings()
+      case "users":
+        return renderUsers()
+      case "system":
+        return renderSystemSettings()
+      default:
+        return null
+    }
+  }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">System Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Configure school information, academic policies, finance, users, and system preferences.
+        <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
+        <p className="mt-1 text-sm text-gray-500">
+          Manage school information and system configuration.
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((tab) => tabButton(tab.id, tab.label))}
-      </div>
-
       {message && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
           {message}
         </div>
       )}
 
-      {activeTab === "school" && (
-        <form onSubmit={saveSettings} className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
-          <div>
-            <h2 className="text-lg font-semibold">School Profile</h2>
-            <p className="mt-1 text-sm text-slate-500">Basic information about the school.</p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium">School Name</label>
-              <input className={inputClass} value={schoolName} onChange={(e) => setSchoolName(e.target.value)} required />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Phone Number</label>
-              <input className={inputClass} value={schoolPhone} onChange={(e) => setSchoolPhone(e.target.value)} placeholder="+251..." />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Email Address</label>
-              <input className={inputClass} type="email" value={schoolEmail} onChange={(e) => setSchoolEmail(e.target.value)} placeholder="school@example.com" />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Website</label>
-              <input className={inputClass} value={schoolWebsite} onChange={(e) => setSchoolWebsite(e.target.value)} placeholder="https://..." />
-            </div>
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-sm font-medium">School Address</label>
-              <textarea className={inputClass} rows={3} value={schoolAddress} onChange={(e) => setSchoolAddress(e.target.value)} placeholder="Enter school address" />
-            </div>
-          </div>
-
-          <button className={buttonClass} type="submit">Save School Profile</button>
-        </form>
-      )}
-
-      {activeTab === "academic" && (
-        <form onSubmit={saveSettings} className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
-          <div>
-            <h2 className="text-lg font-semibold">Academic Settings</h2>
-            <p className="mt-1 text-sm text-slate-500">Configure the current academic period and grading policy.</p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium">Current Academic Year</label>
-              <input className={inputClass} value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} required />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Current Term</label>
-              <select className={inputClass} value={currentTerm} onChange={(e) => setCurrentTerm(e.target.value)}>
-                {["Term 1", "Term 2", "Term 3", "Semester 1", "Semester 2"].map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Grading System</label>
-              <select className={inputClass} value={gradingSystem} onChange={(e) => setGradingSystem(e.target.value)}>
-                <option>Percentage</option>
-                <option>Letter Grade</option>
-                <option>Four Point Scale</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Pass Mark (%)</label>
-              <input className={inputClass} type="number" min="0" max="100" value={passMark} onChange={(e) => setPassMark(e.target.value)} required />
-            </div>
-          </div>
-
-          <button className={buttonClass} type="submit">Save Academic Settings</button>
-        </form>
-      )}
-
-      {activeTab === "finance" && (
-        <form onSubmit={saveSettings} className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
-          <div>
-            <h2 className="text-lg font-semibold">Finance Settings</h2>
-            <p className="mt-1 text-sm text-slate-500">Configure currency and accepted payment methods.</p>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium">Currency</label>
-            <select className={inputClass} value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              <option value="ETB">ETB - Ethiopian Birr</option>
-              <option value="USD">USD - US Dollar</option>
-            </select>
-          </div>
-
-          <div>
-            <p className="mb-2 text-sm font-medium">Accepted Payment Methods</p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {["Cash", "Bank Transfer", "Mobile Banking", "POS", "Cheque", "Other"].map((method) => (
-                <label key={method} className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={paymentMethods.includes(method)}
-                    onChange={() => togglePaymentMethod(method)}
-                    className="h-4 w-4"
-                  />
-                  {method}
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium">Receipt Number Prefix</label>
-            <input className={inputClass} value={receiptPrefix} onChange={(e) => setReceiptPrefix(e.target.value)} />
-          </div>
-
-          <button className={buttonClass} type="submit">Save Finance Settings</button>
-        </form>
-      )}
-
-      {activeTab === "users" && (
-        <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">User Management</h2>
-              <p className="mt-1 text-sm text-slate-500">Maintain user records and their assigned roles.</p>
-            </div>
-            <button type="button" className={buttonClass} onClick={() => setShowUserForm(!showUserForm)}>
-              {showUserForm ? "Cancel" : "Add User"}
-            </button>
-          </div>
-
-          {showUserForm && (
-            <form onSubmit={addUser} className="grid grid-cols-1 gap-4 rounded-lg bg-slate-50 p-4 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-sm font-medium">Full Name</label>
-                <input className={inputClass} value={userName} onChange={(e) => setUserName(e.target.value)} required />
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">Email Address</label>
-                <input className={inputClass} type="email" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} required />
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">Role</label>
-                <select className={inputClass} value={userRole} onChange={(e) => setUserRole(e.target.value)}>
-                  {["Administrator", "Principal", "Accountant", "Teacher", "Registrar", "Parent"].map((role) => <option key={role}>{role}</option>)}
-                </select>
-              </div>
-              <div className="flex items-end">
-                <button className={buttonClass} type="submit">Add User Record</button>
-              </div>
-            </form>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600">
-                <tr>
-                  <th className="p-3">Name</th>
-                  <th className="p-3">Email</th>
-                  <th className="p-3">Role</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((user) => (
-                  <tr key={user.id} className="border-t border-slate-100">
-                    <td className="p-3 font-medium">{user.name}</td>
-                    <td className="p-3">{user.email}</td>
-                    <td className="p-3">{user.role}</td>
-                    <td className="p-3">
-                      <span className={`rounded-full px-2 py-1 text-xs ${user.status === "Active" ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}`}>
-                        {user.status}
-                      </span>
-                    </td>
-                    <td className="space-x-3 p-3">
-                      <button type="button" onClick={() => toggleUserStatus(user.id)} className="text-blue-600 hover:underline">
-                        {user.status === "Active" ? "Deactivate" : "Activate"}
-                      </button>
-                      <button type="button" onClick={() => deleteUser(user.id)} className="text-red-600 hover:underline">Delete</button>
-                    </td>
-                  </tr>
-                ))}
-                {users.length === 0 && (
-                  <tr><td colSpan={5} className="p-8 text-center text-slate-500">No user records added yet.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <p className="text-xs text-amber-700">
-            This is only a user-record prototype. It does not create login accounts, passwords, or enforce access permissions.
-          </p>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
         </div>
       )}
 
-      {activeTab === "system" && (
-        <form onSubmit={saveSettings} className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
-          <div>
-            <h2 className="text-lg font-semibold">System Preferences</h2>
-            <p className="mt-1 text-sm text-slate-500">Configure display and notification preferences.</p>
-          </div>
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="flex flex-wrap gap-1 border-b border-gray-200 px-4 pt-3">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab.id)
+                setMessage("")
+                setError("")
+              }}
+              className={`border-b-2 px-4 py-3 text-sm font-medium transition ${
+                activeTab === tab.id
+                  ? "border-blue-600 text-blue-600"
+                  : "border-transparent text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium">Date Format</label>
-              <select className={inputClass} value={dateFormat} onChange={(e) => setDateFormat(e.target.value)}>
-                <option>DD/MM/YYYY</option>
-                <option>MM/DD/YYYY</option>
-                <option>YYYY-MM-DD</option>
-              </select>
+        <div className="p-5 md:p-7">
+          {isLoading ? (
+            <div className="py-12 text-center text-sm text-gray-500">
+              Loading settings...
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Language</label>
-              <select className={inputClass} value={language} onChange={(e) => setLanguage(e.target.value)}>
-                <option>English</option>
-                <option>Amharic</option>
-                <option>Afaan Oromo</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <label className="flex items-center gap-3 text-sm">
-              <input type="checkbox" checked={notifications} onChange={(e) => setNotifications(e.target.checked)} className="h-4 w-4" />
-              Enable in-app notifications
-            </label>
-            <label className="flex items-center gap-3 text-sm">
-              <input type="checkbox" checked={emailNotifications} onChange={(e) => setEmailNotifications(e.target.checked)} className="h-4 w-4" />
-              Enable email notifications
-            </label>
-          </div>
-
-          <button className={buttonClass} type="submit">Save System Preferences</button>
-        </form>
-      )}
-
-      <p className="text-xs text-slate-500">
-        Prototype only: settings and user records are held temporarily in browser memory. They are not yet saved to PostgreSQL or connected to an authentication service.
-      </p>
+          ) : (
+            renderActiveTab()
+          )}
+        </div>
+      </div>
     </div>
   )
 }
-
-export default Settings

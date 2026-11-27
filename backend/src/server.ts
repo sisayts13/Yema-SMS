@@ -12,6 +12,9 @@ import subjectsRoutes from './routes/subjects.routes'
 import attendanceRoutes from './routes/attendance.routes'
 import assessmentsRoutes from './routes/assessments.routes'
 import financeRoutes from './routes/finance.routes'
+import reportsRoutes from './routes/reports.routes'
+import settingsRoutes from './routes/settings.routes'
+import usersRoutes from './routes/users.routes'
 
 const app = express()
 
@@ -56,8 +59,12 @@ app.use('/api/subjects', subjectsRoutes)
 app.use('/api/attendance', attendanceRoutes)
 app.use('/api/assessments', assessmentsRoutes)
 app.use('/api/finance', financeRoutes)
+app.use('/api/reports', reportsRoutes)
+app.use('/api/settings', settingsRoutes)
 
 // Start server
 app.listen(PORT, () => {
   console.log(`Yema API running at http://localhost:${PORT}`)
 })
+
+app.use('/api/users', usersRoutes)

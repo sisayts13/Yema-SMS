@@ -15,6 +15,10 @@ const API_BASE_URL = 'http://localhost:5000'
 interface LoginResponse {
   success?: boolean
   message?: string
+  mustChangePassword?: boolean
+  user?: {
+    mustChangePassword?: boolean
+  }
 }
 
 export default function Login() {
@@ -54,12 +58,22 @@ export default function Login() {
       const result = (await response.json().catch(() => ({}))) as LoginResponse
 
       if (!response.ok || !result.success) {
-        setMessage(result.message || 'Login failed. Please check your credentials.')
+        setMessage(
+          result.message || 'Login failed. Please check your credentials.'
+        )
         return
       }
 
-      setMessage('')
-      navigate('/dashboard', { replace: true })
+      const mustChangePassword =
+        result.mustChangePassword ??
+        result.user?.mustChangePassword ??
+        false
+
+      if (mustChangePassword) {
+        navigate('/change-password', { replace: true })
+      } else {
+        navigate('/dashboard', { replace: true })
+      }
     } catch {
       setMessage(
         'Unable to connect to Yema. Please check that the backend server is running.'
@@ -71,7 +85,6 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      {/* Left welcome panel */}
       <div className="hidden w-1/2 flex-col justify-between bg-indigo-700 p-12 text-white lg:flex">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-white/15 p-3">
@@ -106,7 +119,6 @@ export default function Login() {
         </p>
       </div>
 
-      {/* Login form */}
       <div className="flex flex-1 items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md">
           <div className="mb-10 flex items-center gap-3 lg:hidden">
@@ -131,7 +143,6 @@ export default function Login() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Username or email */}
             <div>
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 Email or Username
@@ -155,7 +166,6 @@ export default function Login() {
               </div>
             </div>
 
-            {/* Password */}
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <label className="text-sm font-semibold text-slate-700">
@@ -197,16 +207,11 @@ export default function Login() {
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? (
-                    <EyeOff size={19} />
-                  ) : (
-                    <Eye size={19} />
-                  )}
+                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                 </button>
               </div>
             </div>
 
-            {/* Remember me */}
             <label className="flex items-center gap-2 text-sm text-slate-600">
               <input
                 type="checkbox"
@@ -217,7 +222,6 @@ export default function Login() {
               Remember me
             </label>
 
-            {/* Sign in */}
             <button
               type="submit"
               disabled={isLoading}

@@ -281,6 +281,15 @@ router.delete('/:id', async (req, res) => {
       message: 'Subject deleted successfully.',
     })
   } catch (error) {
+    const dbError = error as { code?: string }
+
+    if (dbError.code === '23503') {
+      return res.status(409).json({
+        success: false,
+        message: 'This subject is used by assessments and cannot be deleted.',
+      })
+    }
+
     console.error('Delete subject error:', error)
 
     return res.status(500).json({

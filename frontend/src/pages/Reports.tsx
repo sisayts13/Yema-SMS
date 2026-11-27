@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import {
   FileBarChart,
   Users,
@@ -31,68 +31,23 @@ type ReportRecord = {
   status: 'Available' | 'Draft'
 }
 
-const sampleReports: ReportRecord[] = [
-  {
-    id: 1,
-    category: 'Students',
-    title: 'Student Enrollment Summary',
-    description: 'Overview of enrolled students by grade level.',
-    date: '2026-11-25',
-    grade: 'All Grades',
-    records: 1250,
-    status: 'Available',
-  },
-  {
-    id: 2,
-    category: 'Teachers',
-    title: 'Teacher Information Report',
-    description: 'Summary of teacher records and employment status.',
-    date: '2026-11-25',
-    grade: 'All Grades',
-    records: 68,
-    status: 'Available',
-  },
-  {
-    id: 3,
-    category: 'Attendance',
-    title: 'Monthly Attendance Summary',
-    description: 'Attendance overview for the selected reporting period.',
-    date: '2026-11-25',
-    grade: 'All Grades',
-    records: 0,
-    status: 'Draft',
-  },
-  {
-    id: 4,
-    category: 'Finance',
-    title: 'Fee Collection Summary',
-    description: 'Collected fees and outstanding balances.',
-    date: '2026-11-25',
-    grade: 'All Grades',
-    records: 0,
-    status: 'Draft',
-  },
-  {
-    id: 5,
-    category: 'Assessments',
-    title: 'Student Assessment Results',
-    description: 'Assessment marks and student performance summary.',
-    date: '2026-11-25',
-    grade: 'All Grades',
-    records: 0,
-    status: 'Draft',
-  },
-  {
-    id: 6,
-    category: 'Academics',
-    title: 'Academic Structure Report',
-    description: 'Academic years, terms, grades, and subjects.',
-    date: '2026-11-25',
-    grade: 'All Grades',
-    records: 0,
-    status: 'Draft',
-  },
-]
+type ReportsApiResponse = {
+  success: boolean
+  message?: string
+  reports?: Array<{
+    category: string
+    title: string
+    description: string
+    date: string
+    grade: string
+    records: number
+    status: 'Available' | 'Draft'
+  }>
+}
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
 
 const categories: {
   name: ReportCategory
@@ -108,14 +63,100 @@ const categories: {
 ]
 
 export default function Reports() {
+  const [reports, setReports] = useState<ReportRecord[]>([])
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [search, setSearch] = useState('')
   const [gradeFilter, setGradeFilter] = useState('All Grades')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadReports() {
+      setLoading(true)
+      setError('')
+
+      try {
+        const params = new URLSearchParams()
+
+        if (gradeFilter !== 'All Grades') {
+          params.set('grade', gradeFilter)
+        }
+
+        if (startDate) params.set('startDate', startDate)
+        if (endDate) params.set('endDate', endDate)
+
+        const query = params.toString()
+        const response = await fetch(
+          `${API_BASE_URL}/api/reports${query ? `?${query}` : ''}`,
+          {
+            method: 'GET',
+            credentials: 'include',
+            signal: controller.signal,
+          }
+        )
+
+        const data = (await response.json()) as ReportsApiResponse
+
+        if (!response.ok || !data.success) {
+          throw new Error(
+            data.message ||
+              (response.status === 401
+                ? 'Your session has expired. Please log in again.'
+                : 'Unable to load reports from the server.')
+          )
+        }
+
+        const validCategories: ReportCategory[] = [
+          'Students',
+          'Teachers',
+          'Academics',
+          'Attendance',
+          'Finance',
+          'Assessments',
+        ]
+
+        const liveReports: ReportRecord[] = (data.reports || [])
+          .filter(report =>
+            validCategories.includes(report.category as ReportCategory)
+          )
+          .map((report, index) => ({
+            id: index + 1,
+            category: report.category as ReportCategory,
+            title: report.title,
+            description: report.description,
+            date: report.date,
+            grade: report.grade || 'All Grades',
+            records: Number(report.records) || 0,
+            status: report.status === 'Available' ? 'Available' : 'Draft',
+          }))
+
+        setReports(liveReports)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'An unexpected error occurred while loading reports.'
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadReports()
+
+    return () => controller.abort()
+  }, [gradeFilter, startDate, endDate])
 
   const filteredReports = useMemo(() => {
-    return sampleReports.filter(report => {
+    return reports.filter(report => {
       const matchesCategory =
         selectedCategory === 'All' || report.category === selectedCategory
 
@@ -123,21 +164,9 @@ export default function Reports() {
         report.title.toLowerCase().includes(search.toLowerCase()) ||
         report.description.toLowerCase().includes(search.toLowerCase())
 
-      const matchesGrade =
-        gradeFilter === 'All Grades' || report.grade === gradeFilter
-
-      const matchesStart = !startDate || report.date >= startDate
-      const matchesEnd = !endDate || report.date <= endDate
-
-      return (
-        matchesCategory &&
-        matchesSearch &&
-        matchesGrade &&
-        matchesStart &&
-        matchesEnd
-      )
+      return matchesCategory && matchesSearch
     })
-  }, [selectedCategory, search, gradeFilter, startDate, endDate])
+  }, [reports, selectedCategory, search])
 
   function exportCSV() {
     const headers = [
@@ -174,13 +203,17 @@ export default function Reports() {
     const link = document.createElement('a')
     link.href = url
     link.download = 'yema-reports.csv'
+    document.body.appendChild(link)
     link.click()
+    link.remove()
     URL.revokeObjectURL(url)
   }
 
-  const availableCount = sampleReports.filter(
+  const availableCount = reports.filter(
     report => report.status === 'Available'
   ).length
+
+  const draftCount = reports.length - availableCount
 
   return (
     <div className="space-y-6">
@@ -190,18 +223,35 @@ export default function Reports() {
             Reports & Analytics
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            View and organize reports across the school.
+            View and organize live reports from the school database.
           </p>
         </div>
 
         <button
           onClick={exportCSV}
-          className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
+          disabled={loading || !!error || filteredReports.length === 0}
+          className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download size={18} />
           Export CSV
         </button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+          <p className="font-semibold text-red-800">Unable to load reports</p>
+          <p className="mt-1 text-sm text-red-700">{error}</p>
+          <button
+            onClick={() => {
+              setGradeFilter(current => current)
+              window.location.reload()
+            }}
+            className="mt-3 rounded-lg bg-red-100 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-200"
+          >
+            Reload page
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -209,7 +259,9 @@ export default function Reports() {
             <p className="text-sm text-slate-500">Report Categories</p>
             <FileBarChart className="text-indigo-600" size={22} />
           </div>
-          <p className="mt-3 text-3xl font-bold text-slate-900">6</p>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {categories.length}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -218,7 +270,7 @@ export default function Reports() {
             <FileText className="text-green-600" size={22} />
           </div>
           <p className="mt-3 text-3xl font-bold text-slate-900">
-            {availableCount}
+            {loading ? '...' : availableCount}
           </p>
         </div>
 
@@ -228,7 +280,7 @@ export default function Reports() {
             <ClipboardList className="text-amber-600" size={22} />
           </div>
           <p className="mt-3 text-3xl font-bold text-slate-900">
-            {sampleReports.length - availableCount}
+            {loading ? '...' : draftCount}
           </p>
         </div>
 
@@ -238,7 +290,7 @@ export default function Reports() {
             <Filter className="text-purple-600" size={22} />
           </div>
           <p className="mt-3 text-3xl font-bold text-slate-900">
-            {filteredReports.length}
+            {loading ? '...' : filteredReports.length}
           </p>
         </div>
       </div>
@@ -290,7 +342,7 @@ export default function Reports() {
             Report Register
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Search and filter the available report templates.
+            Search and filter live report summaries from the database.
           </p>
         </div>
 
@@ -386,7 +438,15 @@ export default function Reports() {
             </thead>
 
             <tbody>
-              {filteredReports.map(report => (
+              {loading && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
+                    Loading reports from the database...
+                  </td>
+                </tr>
+              )}
+
+              {!loading && !error && filteredReports.map(report => (
                 <tr
                   key={report.id}
                   className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
@@ -420,7 +480,7 @@ export default function Reports() {
                 </tr>
               ))}
 
-              {filteredReports.length === 0 && (
+              {!loading && !error && filteredReports.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center">
                     <FileBarChart
@@ -431,7 +491,7 @@ export default function Reports() {
                       No reports found
                     </p>
                     <p className="mt-1 text-sm text-slate-500">
-                      Try changing your filters.
+                      Try changing your filters or check whether the database contains records.
                     </p>
                   </td>
                 </tr>
@@ -444,11 +504,10 @@ export default function Reports() {
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-5">
         <h3 className="font-semibold text-indigo-900">Important note</h3>
         <p className="mt-1 text-sm text-indigo-800">
-          This is an initial Reports prototype. The displayed report entries
-          are sample templates, not live school records. The CSV export
-          currently exports the visible report register, not the underlying
-          student, attendance, finance, or assessment data. We will connect
-          report generation to the application database later.
+          These report summaries are retrieved from the Yema application
+          database. The CSV export contains the visible report summary register.
+          Detailed student, attendance, finance, and assessment exports will
+          require dedicated report data endpoints.
         </p>
       </div>
     </div>
