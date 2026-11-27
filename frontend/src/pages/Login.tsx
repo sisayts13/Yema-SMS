@@ -1,16 +1,15 @@
-
+import '@fontsource-variable/plus-jakarta-sans'
 import { API_BASE_URL } from '../config'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   GraduationCap,
+  ShieldCheck,
   Mail,
   LockKeyhole,
   Eye,
   EyeOff,
-  ArrowRight,
 } from 'lucide-react'
-
 
 interface LoginResponse {
   success?: boolean
@@ -21,13 +20,23 @@ interface LoginResponse {
   }
 }
 
+const CURRENT_YEAR = new Date().getFullYear()
+
+// Login page palette: navy #0b1f3d, gold #d4a017 / #b8860b, blue #1f4585 and
+// #173868, tint #eef3fb, page background #f8f9fc. Greys use Tailwind slate.
+const FONT_FAMILY =
+  "'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif"
+
+// Typed text uses the system monospace font (Consolas on Windows).
+const inputClass =
+  'w-full rounded-xl border border-slate-300 bg-white py-3 pl-12 font-mono text-sm tracking-normal text-slate-900 outline-none transition placeholder:text-[#868a94] focus:border-[#1f4585] focus:ring-4 focus:ring-[#1f4585]/15'
+
 export default function Login() {
   const navigate = useNavigate()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [rememberMe, setRememberMe] = useState(false)
   const [message, setMessage] = useState(() =>
     new URLSearchParams(window.location.search).has('expired')
       ? 'Your session has expired. Please sign in again.'
@@ -88,68 +97,50 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <div className="hidden w-1/2 flex-col justify-between bg-indigo-700 p-12 text-white lg:flex">
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-white/15 p-3">
-            <GraduationCap size={30} />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold">Yema</h1>
-            <p className="text-sm text-indigo-200">
-              School Management System
-            </p>
-          </div>
-        </div>
-
-        <div className="max-w-lg">
-          <div className="mb-6 inline-flex rounded-full bg-white/10 px-4 py-2 text-sm text-indigo-100">
-            Welcome to Yema Education
+    <div
+      className="flex min-h-screen flex-col items-center bg-[#f8f9fc] px-4 py-10 tracking-tight sm:px-6"
+      style={{ fontFamily: FONT_FAMILY }}
+    >
+      <div className="flex w-full flex-1 flex-col items-center justify-center">
+        <header className="mb-9 text-center">
+          <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-3xl bg-[#0b1f3d] text-[#d4a017] shadow-lg shadow-[#0b1f3d]/25">
+            <GraduationCap size={50} />
           </div>
 
-          <h2 className="text-5xl font-bold leading-tight">
-            Managing education,
-            <span className="text-indigo-200"> made simpler.</span>
-          </h2>
-
-          <p className="mt-6 text-lg leading-8 text-indigo-100">
-            A unified platform for managing students, teachers, academics,
-            attendance, finance, assessments, and school operations.
+          <h1 className="text-3xl font-extrabold tracking-tighter text-[#0b1f3d] sm:text-4xl">
+            YEMA EDUCATION
+          </h1>
+          <p className="mt-3 text-lg font-bold text-[#b8860b]">
+            School Management System
           </p>
-        </div>
+          <p className="mt-2 text-base text-slate-500">
+            Students, staff, attendance, assessments and finance
+          </p>
+        </header>
 
-        <p className="text-sm text-indigo-200">
-          © {new Date().getFullYear()} Yema Education. All rights reserved.
-        </p>
-      </div>
-
-      <div className="flex flex-1 items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md">
-          <div className="mb-10 flex items-center gap-3 lg:hidden">
-            <div className="rounded-xl bg-indigo-600 p-3 text-white">
-              <GraduationCap size={28} />
+        <main className="w-full max-w-lg rounded-3xl border border-t-4 border-slate-100 border-t-[#d4a017] bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-8">
+          <div className="mb-6 flex items-center gap-4 border-b border-slate-100 pb-6">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#eef3fb] text-[#1f4585]">
+              <ShieldCheck size={24} />
             </div>
+
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">Yema</h1>
+              <h2 className="text-xl font-bold text-slate-900">
+                Sign In to Your Account
+              </h2>
               <p className="text-sm text-slate-500">
-                School Management System
+                Enter your school account credentials
               </p>
             </div>
           </div>
 
-          <div className="mb-8">
-            <h2 className="text-3xl font-bold text-slate-900">
-              Welcome back
-            </h2>
-            <p className="mt-2 text-slate-500">
-              Sign in to access your school management dashboard.
-            </p>
-          </div>
-
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
-                Email or Username
+              <label
+                htmlFor="login-identifier"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Username or Email <span className="text-rose-500">*</span>
               </label>
 
               <div className="relative">
@@ -159,33 +150,38 @@ export default function Login() {
                 />
 
                 <input
+                  id="login-identifier"
                   type="text"
                   required
                   autoComplete="username"
+                  autoFocus
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email or username"
-                  className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-12 pr-4 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                  placeholder="username or name@example.com"
+                  className={`${inputClass} pr-4`}
                 />
               </div>
             </div>
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <label className="text-sm font-semibold text-slate-700">
-                  Password
+                <label
+                  htmlFor="login-password"
+                  className="text-sm font-semibold text-slate-700"
+                >
+                  Password <span className="text-rose-500">*</span>
                 </label>
 
                 <button
                   type="button"
                   onClick={() =>
                     setMessage(
-                      'Password recovery will be available in a future update.'
+                      'To reset your password, please contact your school administrator.'
                     )
                   }
-                  className="text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+                  className="text-sm font-semibold text-[#173868] hover:text-[#0b1f3d] hover:underline"
                 >
-                  Forgot password?
+                  Forgot Password?
                 </button>
               </div>
 
@@ -196,13 +192,14 @@ export default function Login() {
                 />
 
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-12 pr-12 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                  className={`${inputClass} pr-12`}
                 />
 
                 <button
@@ -216,41 +213,34 @@ export default function Login() {
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              Remember me
-            </label>
-
             <button
               type="submit"
               disabled={isLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-xl bg-[#0b1f3d] py-3 font-semibold text-white shadow-lg shadow-[#0b1f3d]/20 transition hover:bg-[#173868] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isLoading ? 'Signing in...' : 'Sign In'}
-              {!isLoading && <ArrowRight size={19} />}
             </button>
 
             {message && (
               <p
                 role="alert"
-                className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-700"
+                className="rounded-xl bg-[#eef3fb] p-3 text-sm text-[#173868]"
               >
                 {message}
               </p>
             )}
           </form>
+        </main>
 
-          <div className="mt-8 border-t border-slate-200 pt-6 text-center">
-            <p className="text-xs text-slate-400">
-              Secure school management access
-            </p>
-          </div>
-        </div>
+        <footer className="mt-9 text-center">
+          <p className="text-base font-bold text-[#0b1f3d]">Yema Education</p>
+          <p className="mt-1 text-sm font-semibold text-[#173868]">
+            School Management System
+          </p>
+          <p className="mt-1 text-sm text-slate-500">
+            © {CURRENT_YEAR} All rights reserved
+          </p>
+        </footer>
       </div>
     </div>
   )
