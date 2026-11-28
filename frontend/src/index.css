@@ -1,1 +1,54 @@
 @import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/*
+ * Yema theme. The modules were written with Tailwind's indigo scale, so the
+ * scale is remapped to the Yema navy. Every button, focus ring and highlight
+ * in every module follows the brand without editing each page.
+ * Navy #0b1f3d, gold #d4a017, page background #f3f5fa.
+ */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-indigo-50: #eef3fb;
+  --color-indigo-100: #dbe5f5;
+  --color-indigo-200: #b9cbe8;
+  --color-indigo-300: #8aa5d2;
+  --color-indigo-400: #5a7fb8;
+  --color-indigo-500: #1f4585;
+  --color-indigo-600: #0b1f3d;
+  --color-indigo-700: #081730;
+  --color-indigo-800: #061125;
+  --color-indigo-900: #040b1a;
+
+  --color-yema-navy: #0b1f3d;
+  --color-yema-gold: #d4a017;
+  --color-yema-gold-dark: #b8860b;
+}
+
+body {
+  background: #f3f5fa;
+  letter-spacing: -0.01em;
+}
+
+/* One format for every module: same title, accent bar and card look. */
+.module-page h1 {
+  color: #0b1f3d;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.module-page h1::after {
+  content: "";
+  display: block;
+  width: 2.5rem;
+  height: 3px;
+  margin-top: 0.5rem;
+  border-radius: 9999px;
+  background: #d4a017;
+}
+
+.module-page .rounded-2xl.border,
+.module-page .rounded-xl.border.bg-white {
+  border-color: #e2e8f0;
+}

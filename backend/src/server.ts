@@ -14,6 +14,7 @@ import financeRoutes from './routes/finance.routes'
 import reportsRoutes from './routes/reports.routes'
 import settingsRoutes from './routes/settings.routes'
 import usersRoutes from './routes/users.routes'
+import dashboardRoutes from './routes/dashboard.routes'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -98,6 +99,7 @@ app.use('/api/finance', financeRoutes)
 app.use('/api/reports', reportsRoutes)
 app.use('/api/settings', settingsRoutes)
 app.use('/api/users', usersRoutes)
+app.use('/api/dashboard', dashboardRoutes)
 
 // Unknown API routes.
 app.use('/api', (_req, res) => {

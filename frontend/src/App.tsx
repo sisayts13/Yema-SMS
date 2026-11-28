@@ -13,9 +13,9 @@ import {
   Wallet,
   ClipboardCheck,
   Settings as SettingsIcon,
-  Bell,
-  Search,
   Menu,
+  X,
+  KeyRound,
   LogOut,
   type LucideIcon,
 } from 'lucide-react'
@@ -25,11 +25,13 @@ import {
   Routes,
   Route,
   NavLink,
+  Link,
   Navigate,
   Outlet,
   useNavigate,
 } from 'react-router-dom'
 
+import yemaEmblem from './assets/yema-emblem.png'
 import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
 import { AuthContext, useCurrentUser, type AuthUser } from './auth'
@@ -52,6 +54,13 @@ interface ProfileResponse {
   user?: AuthUser
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  school_admin: 'School Admin',
+  registrar: 'Registrar',
+  teacher: 'Teacher',
+  accountant: 'Accountant',
+}
+
 function ProtectedLayout() {
   const navigate = useNavigate()
 
@@ -61,6 +70,7 @@ function ProtectedLayout() {
   const [mustChangePassword, setMustChangePassword] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
     let isMounted = true
@@ -176,9 +186,9 @@ function ProtectedLayout() {
 
   if (checking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-dvh items-center justify-center bg-[#f3f5fa]">
         <div className="text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-100 border-t-indigo-600" />
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#dbe5f5] border-t-[#0b1f3d]" />
           <p className="mt-4 text-sm font-medium text-slate-600">
             Verifying your session...
           </p>
@@ -197,130 +207,187 @@ function ProtectedLayout() {
     return <Navigate to="/change-password" replace />
   }
 
+  const roleLabel = ROLE_LABELS[currentUser?.role ?? ''] ?? 'Staff'
+  const displayName = currentUser?.fullName || currentUser?.username || 'User'
+
   const initials =
-    currentUser?.fullName
-      ?.split(' ')
+    displayName
+      .split(' ')
       .filter(Boolean)
       .slice(0, 2)
       .map((part) => part[0])
       .join('')
       .toUpperCase() || 'Y'
 
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
+  const navigation = (
+    <nav className="flex-1 overflow-y-auto px-4 py-4">
+      <p className="mb-2 px-3 text-xs font-bold uppercase tracking-widest text-slate-400">
+        Navigation
+      </p>
 
-      {/* Sidebar */}
-      <aside className="fixed left-0 top-0 hidden h-screen w-64 border-r border-slate-200 bg-white md:block">
-        <div className="flex h-20 items-center gap-3 border-b border-slate-200 px-6">
-          <div className="rounded-xl bg-indigo-600 p-2 text-white">
-            <GraduationCap size={24} />
-          </div>
+      <div className="space-y-1">
+        {visibleMenuItems.map((item) => {
+          const Icon = item.icon
 
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Yema</h1>
-            <p className="text-xs text-slate-500">School Management</p>
-          </div>
+          return (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              onClick={() => setMenuOpen(false)}
+              className={({ isActive }) =>
+                `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                  isActive
+                    ? 'bg-[#0b1f3d] text-white shadow-md shadow-[#0b1f3d]/20'
+                    : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
+                }`
+              }
+            >
+              <Icon size={19} />
+              {item.name}
+            </NavLink>
+          )
+        })}
+      </div>
+    </nav>
+  )
+
+  const userCard = (
+    <div className="m-4 rounded-2xl border border-slate-200 bg-[#f8f9fc] p-4">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0b1f3d] text-sm font-bold text-[#d4a017]">
+          {initials}
         </div>
 
-        <nav className="space-y-1 p-4">
-          {visibleMenuItems.map((item) => {
-            const Icon = item.icon
-
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                className={({ isActive }) =>
-                  `flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${
-                    isActive
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`
-                }
-              >
-                <Icon size={20} />
-                {item.name}
-              </NavLink>
-            )
-          })}
-        </nav>
-
-        <div className="absolute bottom-5 left-4 right-4 rounded-2xl bg-indigo-50 p-4">
-          <p className="font-semibold text-indigo-900">Yema Education</p>
-          <p className="mt-1 text-xs text-indigo-700">
-            Smart school management platform
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold text-[#0b1f3d]">
+            {displayName}
+          </p>
+          <p className="truncate text-xs text-slate-500">
+            {currentUser?.email || currentUser?.username}
           </p>
         </div>
+      </div>
+
+      <Link
+        to="/change-password"
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2 text-sm font-semibold text-[#173868] transition hover:bg-[#eef3fb]"
+      >
+        <KeyRound size={16} />
+        Change Password
+      </Link>
+
+      <button
+        type="button"
+        onClick={handleLogout}
+        disabled={loggingOut}
+        className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#fff1f2] py-2 text-sm font-semibold text-[#c70036] transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <LogOut size={16} />
+        {loggingOut ? 'Signing out...' : 'Sign Out'}
+      </button>
+    </div>
+  )
+
+  const brand = (
+    <div className="flex h-20 shrink-0 items-center gap-3 border-b border-slate-200 px-5">
+      <img
+        src={yemaEmblem}
+        alt=""
+        className="h-12 w-12 shrink-0 object-contain"
+      />
+      <div className="leading-tight">
+        <h1 className="text-xl font-extrabold tracking-tighter text-[#0b1f3d]">
+          YEMA
+        </h1>
+        <p className="text-[11px] font-bold uppercase tracking-wide text-[#b8860b]">
+          School Management
+        </p>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="min-h-dvh bg-[#f3f5fa] text-slate-800">
+
+      {/* Desktop sidebar */}
+      <aside className="fixed left-0 top-0 z-30 hidden h-dvh w-64 flex-col border-r border-slate-200 bg-white md:flex">
+        {brand}
+        {navigation}
+        {userCard}
       </aside>
+
+      {/* Mobile drawer */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            className="absolute inset-0 bg-[#0b1f3d]/50"
+            onClick={() => setMenuOpen(false)}
+          />
+          <aside className="relative flex h-full w-72 max-w-[85%] flex-col bg-white shadow-2xl">
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => setMenuOpen(false)}
+              className="absolute right-3 top-6 text-slate-500"
+            >
+              <X size={22} />
+            </button>
+            {brand}
+            {navigation}
+            {userCard}
+          </aside>
+        </div>
+      )}
 
       {/* Main content */}
       <div className="md:ml-64">
 
         {/* Header */}
-        <header className="flex min-h-20 items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
-
+        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b-4 border-[#d4a017] bg-white px-4 py-2 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
-              className="text-slate-500 md:hidden"
+              className="text-[#0b1f3d] md:hidden"
               aria-label="Open navigation menu"
+              onClick={() => setMenuOpen(true)}
             >
               <Menu size={24} />
             </button>
 
-            <div>
-              <h2 className="text-lg font-semibold">Yema</h2>
-              <p className="hidden text-sm text-slate-500 sm:block">
+            <div className="leading-tight">
+              <h2 className="text-base font-extrabold tracking-tight text-[#0b1f3d] sm:text-lg">
+                Yema Education
+              </h2>
+              <p className="hidden text-xs font-semibold text-[#b8860b] sm:block">
                 School Management System
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-3">
+            <span className="hidden rounded-full bg-[#f3e8ff] px-3 py-1 text-xs font-bold text-[#59168b] sm:inline">
+              {roleLabel}
+            </span>
 
-            <button
-              type="button"
-              className="hidden rounded-xl border border-slate-200 p-2.5 text-slate-500 sm:block"
-              aria-label="Search"
-            >
-              <Search size={20} />
-            </button>
-
-            <button
-              type="button"
-              className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500"
-              aria-label="Notifications"
-            >
-              <Bell size={20} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
-            </button>
-
-            <div className="flex items-center gap-2 sm:gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
-                {initials}
-              </div>
-
-              <div className="hidden sm:block">
-                <p className="text-sm font-semibold">
-                  {currentUser?.fullName || 'School Admin'}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {currentUser?.role || 'Administrator'}
-                </p>
-              </div>
+            <div className="hidden text-right leading-tight sm:block">
+              <p className="text-sm font-bold text-[#0b1f3d]">{displayName}</p>
+              <p className="text-xs text-slate-500">
+                {currentUser?.email || currentUser?.username}
+              </p>
             </div>
 
-            {/* Logout button */}
             <button
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="flex items-center gap-2 rounded-xl border border-red-200 px-3 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label="Logout"
+              className="flex items-center gap-2 rounded-xl bg-[#fff1f2] px-3 py-2 text-sm font-semibold text-[#c70036] transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Sign Out"
             >
-              <LogOut size={18} />
+              <LogOut size={17} />
               <span className="hidden sm:inline">
-                {loggingOut ? 'Signing out...' : 'Logout'}
+                {loggingOut ? 'Signing out...' : 'Sign Out'}
               </span>
             </button>
           </div>
@@ -330,14 +397,14 @@ function ProtectedLayout() {
         {logoutError && (
           <div
             role="alert"
-            className="mx-6 mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+            className="mx-4 mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 sm:mx-6"
           >
             {logoutError}
           </div>
         )}
 
-        {/* Module pages */}
-        <main className="p-6">
+        {/* Module pages: every module shares the same page format. */}
+        <main className="module-page p-4 sm:p-6">
           <AuthContext.Provider value={currentUser}>
             <Outlet />
           </AuthContext.Provider>

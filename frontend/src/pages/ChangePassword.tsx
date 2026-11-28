@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { GraduationCap, LockKeyhole, Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import yemaLogo from '../assets/yema-logo.png'
+import { LockKeyhole, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { API_BASE_URL } from '../config'
 
 const MIN_PASSWORD_LENGTH = 12
@@ -173,23 +174,19 @@ export default function ChangePassword() {
 
   const inputType = showPasswords ? 'text' : 'password'
   const inputClass =
-    'w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-12 pr-4 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100'
+    'w-full rounded-xl border border-slate-200 bg-white py-3 pl-12 pr-4 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100'
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 sm:p-10">
+    <div className="flex min-h-dvh items-center justify-center bg-[#f8f9fc] p-4 sm:p-6">
       <div className="w-full max-w-md">
-        <div className="mb-8 flex items-center gap-3">
-          <div className="rounded-xl bg-indigo-600 p-3 text-white">
-            <GraduationCap size={28} />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Yema</h1>
-            <p className="text-sm text-slate-500">School Management System</p>
-          </div>
-        </div>
+        <img
+          src={yemaLogo}
+          alt="Yema School Management System"
+          className="mx-auto mb-5 h-[clamp(64px,13dvh,110px)] w-auto"
+        />
 
-        <div className="mb-8">
-          <h2 className="text-3xl font-bold text-slate-900">
+        <div className="mb-5">
+          <h2 className="text-2xl font-bold text-slate-900">
             Set a new password
           </h2>
           <p className="mt-2 text-slate-500">
@@ -199,7 +196,7 @@ export default function ChangePassword() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
             <label
               htmlFor="current-password"
@@ -284,7 +281,7 @@ export default function ChangePassword() {
           <button
             type="submit"
             disabled={isSaving}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? 'Saving...' : 'Change password and continue'}
           </button>
