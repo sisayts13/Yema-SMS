@@ -1,448 +1,332 @@
-import { useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Printer, Plus } from 'lucide-react'
+import { api, todayString, currentYear } from '../api'
+import { useCurrentUser } from '../auth'
+import { loadSchool } from '../documents'
+import { esc, letterhead, printDocument } from '../print'
+import { Badge, Card, Field, Modal, Notice, PageHeader, Table, Tabs, btnDanger, btnGhost, btnPrimary, btnSmall, inputClass } from '../components/ui'
 
-type Assessment = {
-  id: number
-  title: string
-  type: string
-  academicYear: string
-  term: string
-  grade: string
-  subject: string
-  date: string
-  maxMarks: number
-  passMark: number
+interface Assessment {
+  id: string; title: string; type: string; academicYear: string; term: string; grade: string
+  subjectId: string; subject: string; date: string; maxMarks: number; passMark: number
+}
+interface Subject { id: string; name: string }
+interface Student { id: string; name: string; grade: string; section: string }
+interface Result { id: string; assessmentId: string; studentId: string; studentName: string; marks: number }
+interface Report {
+  school: string
+  student: { id: string; name: string; gender: string; grade: string; section: string }
+  academicYear: string; term: string
+  subjects: Array<{ subject: string; marks: number; maxMarks: number; assessments: number; percentage: number; grade: string }>
+  average: number | null; overallGrade: string | null; position: number | null; classSize: number
+  attendance: { present: number; late: number; absent: number; excused: number; recorded: number }
 }
 
-type Result = {
-  id: number
-  assessmentId: number
-  studentId: string
-  studentName: string
-  marks: number
-}
+const GRADES = ['KG1', 'KG2', ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)]
+const TYPES = ['Quiz', 'Test', 'Assignment', 'Midterm', 'Final Exam', 'Project', 'Practical']
+const TERMS = ['Term 1', 'Term 2', 'Term 3', 'Semester 1', 'Semester 2']
 
-const grades = ["KG1", "KG2", ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)]
-
-const inputClass =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-
-const buttonClass =
-  "rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-
-function getGrade(percentage: number) {
-  if (percentage >= 90) return "A+"
-  if (percentage >= 80) return "A"
-  if (percentage >= 75) return "B+"
-  if (percentage >= 70) return "B"
-  if (percentage >= 60) return "C"
-  if (percentage >= 50) return "D"
-  return "F"
-}
-
-function Assessments() {
+export default function Assessments() {
+  const user = useCurrentUser()
+  const canWrite = user?.role === 'school_admin' || user?.role === 'teacher'
+  const [tab, setTab] = useState<'setup' | 'marks' | 'reports'>('setup')
   const [assessments, setAssessments] = useState<Assessment[]>([])
-  const [results, setResults] = useState<Result[]>([])
-  const [activeTab, setActiveTab] = useState<"setup" | "marks" | "results">("setup")
-  const [message, setMessage] = useState("")
-  const [search, setSearch] = useState("")
+  const [subjects, setSubjects] = useState<Subject[]>([])
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [editing, setEditing] = useState<Assessment | 'new' | null>(null)
+  const [refresh, setRefresh] = useState(0)
+  const reload = useCallback(() => setRefresh((n) => n + 1), [])
 
-  const [title, setTitle] = useState("")
-  const [type, setType] = useState("Test")
-  const [academicYear, setAcademicYear] = useState("2026/2027")
-  const [term, setTerm] = useState("Term 1")
-  const [grade, setGrade] = useState("Grade 1")
-  const [subject, setSubject] = useState("")
-  const [date, setDate] = useState("")
-  const [maxMarks, setMaxMarks] = useState("100")
-  const [passMark, setPassMark] = useState("50")
+  useEffect(() => {
+    let active = true
 
-  const [selectedAssessment, setSelectedAssessment] = useState("")
-  const [studentId, setStudentId] = useState("")
-  const [studentName, setStudentName] = useState("")
-  const [marks, setMarks] = useState("")
-
-  const selected = assessments.find(
-    (assessment) => assessment.id === Number(selectedAssessment)
-  )
-
-  const filteredResults = useMemo(() => {
-    return results.filter((result) => {
-      const assessment = assessments.find((item) => item.id === result.assessmentId)
-      return `${result.studentId} ${result.studentName} ${assessment?.title ?? ""} ${assessment?.subject ?? ""}`
-        .toLowerCase()
-        .includes(search.toLowerCase())
+    Promise.all([
+      api<{ assessments?: Assessment[] }>('/api/assessments'),
+      api<{ subjects?: Subject[] }>('/api/subjects'),
+    ]).then(([a, s]) => {
+      if (!active) return
+      if (a.ok) setAssessments(a.data.assessments ?? []); else setError(a.message)
+      if (s.ok) setSubjects(s.data.subjects ?? [])
     })
-  }, [results, assessments, search])
 
-  const addAssessment = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+    return () => { active = false }
+  }, [refresh])
 
-    const maximum = Number(maxMarks)
-    const passing = Number(passMark)
+  async function remove(item: Assessment) {
+    if (!window.confirm(`Delete "${item.title}"?`)) return
 
-    if (!title.trim() || !subject.trim() || !date || maximum <= 0 || passing < 0 || passing > maximum) {
-      setMessage("Enter valid assessment details. Pass mark must not exceed maximum marks.")
-      return
-    }
+    const r = await api(`/api/assessments/${item.id}`, { method: 'DELETE' })
 
-    const duplicate = assessments.some(
-      (item) =>
-        item.title.toLowerCase() === title.trim().toLowerCase() &&
-        item.grade === grade &&
-        item.subject.toLowerCase() === subject.trim().toLowerCase() &&
-        item.term === term
-    )
+    if (!r.ok) { setError(r.message); return }
 
-    if (duplicate) {
-      setMessage("An assessment with this title already exists for this grade, subject, and term.")
-      return
-    }
-
-    const newAssessment: Assessment = {
-      id: Date.now(),
-      title: title.trim(),
-      type,
-      academicYear,
-      term,
-      grade,
-      subject: subject.trim(),
-      date,
-      maxMarks: maximum,
-      passMark: passing,
-    }
-
-    setAssessments((current) => [...current, newAssessment])
-    setTitle("")
-    setSubject("")
-    setDate("")
-    setMessage("Assessment created successfully.")
+    setError('')
+    setNotice('Assessment deleted.')
+    reload()
   }
-
-  const addResult = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
-    if (!selected || !studentId.trim() || !studentName.trim() || marks === "") {
-      setMessage("Complete all student result fields.")
-      return
-    }
-
-    const score = Number(marks)
-
-    if (!Number.isFinite(score) || score < 0 || score > selected.maxMarks) {
-      setMessage(`Marks must be between 0 and ${selected.maxMarks}.`)
-      return
-    }
-
-    const duplicate = results.some(
-      (result) =>
-        result.assessmentId === selected.id &&
-        result.studentId.toLowerCase() === studentId.trim().toLowerCase()
-    )
-
-    if (duplicate) {
-      setMessage("A result for this student has already been entered for this assessment.")
-      return
-    }
-
-    setResults((current) => [
-      ...current,
-      {
-        id: Date.now(),
-        assessmentId: selected.id,
-        studentId: studentId.trim(),
-        studentName: studentName.trim(),
-        marks: score,
-      },
-    ])
-
-    setStudentId("")
-    setStudentName("")
-    setMarks("")
-    setMessage("Student result recorded successfully.")
-  }
-
-  const getAssessment = (id: number) =>
-    assessments.find((assessment) => assessment.id === id)
-
-  const getPercentage = (result: Result) => {
-    const assessment = getAssessment(result.assessmentId)
-    return assessment ? (result.marks / assessment.maxMarks) * 100 : 0
-  }
-
-  const average =
-    results.length > 0
-      ? results.reduce((sum, result) => sum + getPercentage(result), 0) / results.length
-      : 0
-
-  const passCount = results.filter((result) => {
-    const assessment = getAssessment(result.assessmentId)
-    return assessment && result.marks >= assessment.passMark
-  }).length
-
-  const tabButton = (tab: "setup" | "marks" | "results", label: string) => (
-    <button
-      type="button"
-      onClick={() => {
-        setActiveTab(tab)
-        setMessage("")
-        setSearch("")
-      }}
-      className={`rounded-lg px-4 py-2 text-sm font-medium ${
-        activeTab === tab ? "bg-blue-600 text-white" : "bg-white text-slate-600 hover:bg-slate-100"
-      }`}
-    >
-      {label}
-    </button>
-  )
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Assessment Management</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Create assessments, enter student marks, and review academic performance.
-        </p>
-      </div>
+    <>
+      <PageHeader title="Assessments & Report Cards" subtitle="Set up tests and exams, enter marks, and print each student's report card." />
+      {!canWrite && <Notice tone="info">You can view results and print report cards. Teachers and the administrator enter marks.</Notice>}
+      {error && <Notice>{error}</Notice>}
+      {notice && !error && <Notice tone="success">{notice}</Notice>}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: "Assessments", value: assessments.length },
-          { label: "Results Recorded", value: results.length },
-          { label: "Average Score", value: `${average.toFixed(1)}%` },
-          { label: "Students Passed", value: passCount },
-        ].map((item) => (
-          <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-5">
-            <p className="text-sm text-slate-500">{item.label}</p>
-            <p className="mt-2 text-xl font-bold text-slate-900">{item.value}</p>
-          </div>
-        ))}
-      </div>
+      <Tabs tabs={[{ id: 'setup', label: 'Assessments' }, { id: 'marks', label: 'Enter marks' }, { id: 'reports', label: 'Report cards' }] as const} value={tab} onChange={setTab} />
 
-      <div className="flex flex-wrap gap-2">
-        {tabButton("setup", "Assessment Setup")}
-        {tabButton("marks", "Mark Entry")}
-        {tabButton("results", "Results")}
-      </div>
-
-      {message && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-          {message}
-        </div>
+      {tab === 'setup' && (
+        <Card title="Assessments" actions={canWrite ? <button type="button" className={btnPrimary} onClick={() => setEditing('new')}><Plus size={16} /> New assessment</button> : undefined}>
+          <Table headers={['Date', 'Title', 'Type', 'Grade', 'Subject', 'Term', { label: 'Max', right: true }, { label: 'Pass', right: true }, '']} empty={assessments.length === 0 ? 'No assessments yet.' : undefined}>
+            {assessments.map((a) => (
+              <tr key={a.id}>
+                <td className="px-3 py-3">{a.date}</td>
+                <td className="px-3 py-3 font-semibold text-[#0b1f3d]">{a.title}</td>
+                <td className="px-3 py-3">{a.type}</td>
+                <td className="px-3 py-3">{a.grade}</td>
+                <td className="px-3 py-3">{a.subject}</td>
+                <td className="px-3 py-3">{a.term}<span className="block text-xs text-slate-500">{a.academicYear}</span></td>
+                <td className="px-3 py-3 text-right">{a.maxMarks}</td>
+                <td className="px-3 py-3 text-right">{a.passMark}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-right">
+                  {canWrite && <><button type="button" className={btnSmall} onClick={() => setEditing(a)}>Edit</button><button type="button" className={`${btnDanger} ml-1 !px-2 !py-1 text-xs`} onClick={() => remove(a)}>Delete</button></>}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
       )}
+      {tab === 'marks' && <Marks assessments={assessments} canWrite={canWrite} />}
+      {tab === 'reports' && <ReportCards />}
 
-      {activeTab === "setup" && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-          <form onSubmit={addAssessment} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-            <h2 className="text-lg font-semibold">Create Assessment</h2>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Assessment Title</label>
-              <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Mathematics Test 1" />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Assessment Type</label>
-              <select className={inputClass} value={type} onChange={(e) => setType(e.target.value)}>
-                {["Quiz", "Test", "Assignment", "Midterm", "Final Exam", "Project", "Practical"].map((item) => (
-                  <option key={item}>{item}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Academic Year</label>
-              <input className={inputClass} value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Term</label>
-              <select className={inputClass} value={term} onChange={(e) => setTerm(e.target.value)}>
-                {["Term 1", "Term 2", "Term 3", "Semester 1", "Semester 2"].map((item) => (
-                  <option key={item}>{item}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Grade</label>
-              <select className={inputClass} value={grade} onChange={(e) => setGrade(e.target.value)}>
-                {grades.map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Subject</label>
-              <input className={inputClass} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Mathematics" />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Assessment Date</label>
-              <input className={inputClass} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-sm font-medium">Maximum Marks</label>
-                <input className={inputClass} type="number" min="1" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">Pass Mark</label>
-                <input className={inputClass} type="number" min="0" value={passMark} onChange={(e) => setPassMark(e.target.value)} />
-              </div>
-            </div>
-
-            <button className={buttonClass} type="submit">Create Assessment</button>
-          </form>
-
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white xl:col-span-2">
-            <div className="border-b border-slate-200 p-5">
-              <h2 className="text-lg font-semibold">Assessment List</h2>
-              <p className="mt-1 text-sm text-slate-500">All assessments configured for the academic year.</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className="p-3">Title</th>
-                    <th className="p-3">Type</th>
-                    <th className="p-3">Grade / Subject</th>
-                    <th className="p-3">Term</th>
-                    <th className="p-3">Marks</th>
-                    <th className="p-3">Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assessments.map((item) => (
-                    <tr key={item.id} className="border-t border-slate-100">
-                      <td className="p-3 font-medium">{item.title}</td>
-                      <td className="p-3">{item.type}</td>
-                      <td className="p-3">{item.grade}<span className="block text-xs text-slate-500">{item.subject}</span></td>
-                      <td className="p-3">{item.term}</td>
-                      <td className="p-3">{item.maxMarks} <span className="text-xs text-slate-500">(Pass: {item.passMark})</span></td>
-                      <td className="p-3">{item.date}</td>
-                    </tr>
-                  ))}
-                  {assessments.length === 0 && (
-                    <tr><td colSpan={6} className="p-8 text-center text-slate-500">No assessments created yet.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+      {editing && (
+        <AssessmentForm
+          item={editing === 'new' ? null : editing}
+          subjects={subjects}
+          onClose={() => setEditing(null)}
+          onDone={() => { setEditing(null); setNotice('Assessment saved.'); reload() }}
+        />
       )}
-
-      {activeTab === "marks" && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-          <form onSubmit={addResult} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-            <h2 className="text-lg font-semibold">Enter Student Marks</h2>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Assessment</label>
-              <select className={inputClass} value={selectedAssessment} onChange={(e) => setSelectedAssessment(e.target.value)}>
-                <option value="">Select assessment</option>
-                {assessments.map((item) => (
-                  <option key={item.id} value={item.id}>{item.title} — {item.grade} — {item.subject}</option>
-                ))}
-              </select>
-            </div>
-
-            {selected && (
-              <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
-                Maximum marks: {selected.maxMarks} · Pass mark: {selected.passMark}
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Student ID</label>
-              <input className={inputClass} value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="Student ID" />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Student Name</label>
-              <input className={inputClass} value={studentName} onChange={(e) => setStudentName(e.target.value)} placeholder="Full name" />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Marks Obtained</label>
-              <input className={inputClass} type="number" min="0" max={selected?.maxMarks ?? 100} step="0.01" value={marks} onChange={(e) => setMarks(e.target.value)} placeholder="Enter marks" />
-            </div>
-
-            <button className={buttonClass} type="submit" disabled={!selected}>Save Result</button>
-          </form>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 xl:col-span-2">
-            <h2 className="text-lg font-semibold">Mark Entry Guidance</h2>
-            <ul className="mt-4 list-disc space-y-3 pl-5 text-sm text-slate-600">
-              <li>Create the assessment before entering student marks.</li>
-              <li>Select the correct grade, subject, and assessment.</li>
-              <li>Enter the student's ID and full name.</li>
-              <li>Marks cannot exceed the assessment maximum.</li>
-              <li>Duplicate student entries for the same assessment are blocked.</li>
-              <li>Results are automatically classified using the configured pass mark and percentage-based grade scale.</li>
-            </ul>
-          </div>
-        </div>
-      )}
-
-      {activeTab === "results" && (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 p-5">
-            <div>
-              <h2 className="text-lg font-semibold">Student Assessment Results</h2>
-              <p className="mt-1 text-sm text-slate-500">Marks, percentages, grades, and pass/fail status.</p>
-            </div>
-            <input className={`${inputClass} max-w-xs`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search student or assessment..." />
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600">
-                <tr>
-                  <th className="p-3">Student ID</th>
-                  <th className="p-3">Student</th>
-                  <th className="p-3">Assessment</th>
-                  <th className="p-3">Marks</th>
-                  <th className="p-3">Percentage</th>
-                  <th className="p-3">Grade</th>
-                  <th className="p-3">Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredResults.map((result) => {
-                  const assessment = getAssessment(result.assessmentId)
-                  const percentage = getPercentage(result)
-                  const passed = assessment ? result.marks >= assessment.passMark : false
-
-                  return (
-                    <tr key={result.id} className="border-t border-slate-100">
-                      <td className="p-3">{result.studentId}</td>
-                      <td className="p-3 font-medium">{result.studentName}</td>
-                      <td className="p-3">{assessment?.title ?? "Unknown"}</td>
-                      <td className="p-3">{result.marks} / {assessment?.maxMarks}</td>
-                      <td className="p-3">{percentage.toFixed(1)}%</td>
-                      <td className="p-3 font-semibold">{getGrade(percentage)}</td>
-                      <td className="p-3">
-                        <span className={`rounded-full px-2 py-1 text-xs font-medium ${passed ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
-                          {passed ? "Pass" : "Fail"}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-                {filteredResults.length === 0 && (
-                  <tr><td colSpan={7} className="p-8 text-center text-slate-500">No student results recorded yet.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <p className="text-xs text-slate-500">
-        Prototype only: assessment records are stored temporarily in browser memory and will be cleared when the page is refreshed. The percentage grade scale is an initial configurable prototype, not a confirmed school grading policy.
-      </p>
-    </div>
+    </>
   )
 }
 
-export default Assessments
+function AssessmentForm({ item, subjects, onClose, onDone }: { item: Assessment | null; subjects: Subject[]; onClose: () => void; onDone: () => void }) {
+  const year = currentYear()
+  const [form, setForm] = useState({
+    title: item?.title ?? '', type: item?.type ?? 'Test', academicYear: item?.academicYear ?? `${year}/${year + 1}`,
+    term: item?.term ?? 'Term 1', grade: item?.grade ?? 'Grade 1', subjectId: item?.subjectId ?? '',
+    date: item?.date ?? todayString(), maxMarks: String(item?.maxMarks ?? 100), passMark: String(item?.passMark ?? 50),
+  })
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const set = (k: string, v: string) => setForm({ ...form, [k]: v })
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setSaving(true)
+
+    const r = await api(item ? `/api/assessments/${item.id}` : '/api/assessments', {
+      method: item ? 'PUT' : 'POST',
+      body: { ...form, maxMarks: Number(form.maxMarks), passMark: Number(form.passMark) },
+    })
+
+    setSaving(false)
+
+    if (!r.ok) { setError(r.message || 'Unable to save.'); return }
+
+    onDone()
+  }
+
+  return (
+    <Modal title={item ? 'Edit assessment' : 'New assessment'} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        {error && <Notice>{error}</Notice>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2"><Field label="Title" required><input className={inputClass} required value={form.title} onChange={(e) => set('title', e.target.value)} /></Field></div>
+          <Field label="Type" required><select className={inputClass} value={form.type} onChange={(e) => set('type', e.target.value)}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
+          <Field label="Subject" required><select className={inputClass} required value={form.subjectId} onChange={(e) => set('subjectId', e.target.value)}><option value="" disabled>Select...</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Grade" required><select className={inputClass} value={form.grade} onChange={(e) => set('grade', e.target.value)}>{GRADES.map((g) => <option key={g}>{g}</option>)}</select></Field>
+          <Field label="Term" required><select className={inputClass} value={form.term} onChange={(e) => set('term', e.target.value)}>{TERMS.map((t) => <option key={t}>{t}</option>)}</select></Field>
+          <Field label="Academic year" required><input className={inputClass} required value={form.academicYear} onChange={(e) => set('academicYear', e.target.value)} /></Field>
+          <Field label="Date" required><input className={inputClass} type="date" required value={form.date} onChange={(e) => set('date', e.target.value)} /></Field>
+          <Field label="Maximum marks" required><input className={inputClass} type="number" min={1} step="0.01" required value={form.maxMarks} onChange={(e) => set('maxMarks', e.target.value)} /></Field>
+          <Field label="Pass mark" required><input className={inputClass} type="number" min={0} step="0.01" required value={form.passMark} onChange={(e) => set('passMark', e.target.value)} /></Field>
+        </div>
+        <div className="flex justify-end gap-2"><button type="button" className={btnGhost} onClick={onClose}>Cancel</button><button type="submit" className={btnPrimary} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button></div>
+      </form>
+    </Modal>
+  )
+}
+
+function Marks({ assessments, canWrite }: { assessments: Assessment[]; canWrite: boolean }) {
+  const [assessmentId, setAssessmentId] = useState('')
+  const [students, setStudents] = useState<Student[]>([])
+  const [results, setResults] = useState<Result[]>([])
+  const [marks, setMarks] = useState<Record<string, string>>({})
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [saving, setSaving] = useState(false)
+  const chosen = assessments.find((a) => a.id === assessmentId)
+
+  useEffect(() => {
+    if (!chosen) return
+
+    let active = true
+
+    Promise.all([
+      api<{ students?: Student[] }>(`/api/assessments/students?grade=${encodeURIComponent(chosen.grade)}`),
+      api<{ results?: Result[] }>(`/api/assessments/results?assessmentId=${chosen.id}`),
+    ]).then(([s, r]) => {
+      if (!active) return
+      setStudents(s.ok ? s.data.students ?? [] : [])
+      const list = r.ok ? r.data.results ?? [] : []
+      setResults(list)
+      setMarks(Object.fromEntries(list.map((x) => [x.studentId, String(x.marks)])))
+    })
+
+    return () => { active = false }
+  }, [chosen])
+
+  async function saveAll() {
+    if (!chosen) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+
+    let saved = 0
+    const problems: string[] = []
+
+    for (const student of students) {
+      const raw = marks[student.id]
+
+      if (raw === undefined || raw === '') continue
+
+      const value = Number(raw)
+
+      if (value > chosen.maxMarks) { problems.push(`${student.name}: more than ${chosen.maxMarks}`); continue }
+
+      const existing = results.find((x) => x.studentId === student.id)
+
+      if (existing && existing.marks === value) continue
+
+      const r = await api(existing ? `/api/assessments/results/${existing.id}` : '/api/assessments/results', {
+        method: existing ? 'PUT' : 'POST',
+        body: { assessmentId: chosen.id, studentId: student.id, marks: value },
+      })
+
+      if (r.ok) saved += 1; else problems.push(`${student.name}: ${r.message}`)
+    }
+
+    const refreshed = await api<{ results?: Result[] }>(`/api/assessments/results?assessmentId=${chosen.id}`)
+    if (refreshed.ok) setResults(refreshed.data.results ?? [])
+
+    setSaving(false)
+    if (problems.length) setError(problems.join(' · '))
+    setNotice(`${saved} marks saved.`)
+  }
+
+  return (
+    <Card title="Enter marks" subtitle="Choose an assessment, type each student's marks, then save.">
+      {error && <Notice>{error}</Notice>}
+      {notice && !error && <Notice tone="success">{notice}</Notice>}
+      <select className={`${inputClass} mb-4 max-w-md`} aria-label="Assessment" value={assessmentId} onChange={(e) => setAssessmentId(e.target.value)}>
+        <option value="">Choose an assessment...</option>
+        {assessments.map((a) => <option key={a.id} value={a.id}>{a.grade} · {a.subject} · {a.title} ({a.term})</option>)}
+      </select>
+
+      {chosen && (
+        <>
+          <Table headers={['Student', 'Section', { label: `Marks (out of ${chosen.maxMarks})`, right: true }, 'Result']} empty={students.length === 0 ? `No students in ${chosen.grade}.` : undefined}>
+            {students.map((s) => {
+              const value = marks[s.id] ?? ''
+              const passed = value !== '' ? Number(value) >= chosen.passMark : null
+
+              return (
+                <tr key={s.id}>
+                  <td className="px-3 py-2 font-semibold text-[#0b1f3d]">{s.name}<span className="block text-xs font-normal text-slate-500">{s.id}</span></td>
+                  <td className="px-3 py-2">{s.section}</td>
+                  <td className="px-3 py-2 text-right"><input className={`${inputClass} ml-auto w-28 text-right`} type="number" min={0} max={chosen.maxMarks} step="0.01" disabled={!canWrite} aria-label={`Marks for ${s.name}`} value={value} onChange={(e) => setMarks({ ...marks, [s.id]: e.target.value })} /></td>
+                  <td className="px-3 py-2">{passed === null ? '—' : <Badge>{passed ? 'Approved' : 'Rejected'}</Badge>}</td>
+                </tr>
+              )
+            })}
+          </Table>
+          {canWrite && <div className="mt-4 flex justify-end"><button type="button" className={btnPrimary} disabled={saving} onClick={saveAll}>{saving ? 'Saving...' : 'Save marks'}</button></div>}
+        </>
+      )}
+    </Card>
+  )
+}
+
+function ReportCards() {
+  const year = currentYear()
+  const [students, setStudents] = useState<Student[]>([])
+  const [studentId, setStudentId] = useState('')
+  const [academicYear, setAcademicYear] = useState(`${year}/${year + 1}`)
+  const [term, setTerm] = useState('Term 1')
+  const [report, setReport] = useState<Report | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    api<{ students?: Student[] }>('/api/assessments/students').then((r) => { if (active && r.ok) setStudents(r.data.students ?? []) })
+
+    return () => { active = false }
+  }, [])
+
+  async function build(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setReport(null)
+
+    const r = await api<Report>(`/api/academics/report-card?studentId=${encodeURIComponent(studentId)}&academicYear=${encodeURIComponent(academicYear)}&term=${encodeURIComponent(term)}`)
+
+    if (!r.ok) { setError(r.message || 'Unable to build the report card.'); return }
+
+    setReport(r.data)
+  }
+
+  async function print() {
+    if (!report) return
+    await loadSchool()
+
+    printDocument(`Report card ${report.student.name}`, `${letterhead(report.school, 'Student report card')}
+      <div class="row"><span class="muted">Student</span><strong>${esc(report.student.name)} (${esc(report.student.id)})</strong></div>
+      <div class="row"><span class="muted">Grade / section</span><strong>${esc(report.student.grade)} ${esc(report.student.section)}</strong></div>
+      <div class="row"><span class="muted">Academic year / term</span><strong>${esc(report.academicYear)} · ${esc(report.term)}</strong></div>
+      <table><tr><th>Subject</th><th class="n">Marks</th><th class="n">Out of</th><th class="n">%</th><th>Grade</th></tr>
+      ${report.subjects.map((s) => `<tr><td>${esc(s.subject)}</td><td class="n">${s.marks}</td><td class="n">${s.maxMarks}</td><td class="n">${s.percentage}</td><td>${esc(s.grade)}</td></tr>`).join('')}</table>
+      <div class="row total"><span>Average</span><span>${report.average ?? '-'}% · ${esc(report.overallGrade ?? '-')}</span></div>
+      <div class="row"><span class="muted">Position in grade</span><strong>${report.position ?? '-'} of ${report.classSize}</strong></div>
+      <div class="row"><span class="muted">Attendance</span><strong>${report.attendance.present} present, ${report.attendance.late} late, ${report.attendance.absent} absent, ${report.attendance.excused} excused</strong></div>
+      <div class="sign"><div>Class teacher</div><div>Principal</div><div>Parent / guardian</div></div>`)
+  }
+
+  return (
+    <Card title="Report card" subtitle="Totals each subject for the term, ranks the student within the grade and shows attendance.">
+      {error && <Notice>{error}</Notice>}
+      <form onSubmit={build} className="mb-5 grid gap-4 sm:grid-cols-4">
+        <div className="sm:col-span-2"><Field label="Student" required><select className={inputClass} required value={studentId} onChange={(e) => setStudentId(e.target.value)}><option value="" disabled>Select...</option>{students.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.id}) - {s.grade}</option>)}</select></Field></div>
+        <Field label="Academic year" required><input className={inputClass} required value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} /></Field>
+        <Field label="Term" required><select className={inputClass} value={term} onChange={(e) => setTerm(e.target.value)}>{TERMS.map((t) => <option key={t}>{t}</option>)}</select></Field>
+        <div><button type="submit" className={btnPrimary}>Build report card</button></div>
+      </form>
+
+      {report && (
+        <div className="rounded-2xl border border-slate-200 p-5">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+            <div><h3 className="text-lg font-extrabold text-[#0b1f3d]">{report.student.name}</h3><p className="text-sm text-slate-500">{report.student.grade} {report.student.section} · {report.academicYear} · {report.term}</p></div>
+            <button type="button" className={btnGhost} onClick={print}><Printer size={16} /> Print</button>
+          </div>
+          <Table headers={['Subject', { label: 'Marks', right: true }, { label: 'Out of', right: true }, { label: '%', right: true }, 'Grade']} empty={report.subjects.length === 0 ? 'No marks recorded for this term.' : undefined}>
+            {report.subjects.map((s) => (
+              <tr key={s.subject}><td className="px-3 py-2 font-semibold text-[#0b1f3d]">{s.subject}</td><td className="px-3 py-2 text-right">{s.marks}</td><td className="px-3 py-2 text-right">{s.maxMarks}</td><td className="px-3 py-2 text-right">{s.percentage}</td><td className="px-3 py-2 font-bold">{s.grade}</td></tr>
+            ))}
+          </Table>
+          <p className="mt-4 text-sm text-slate-700">Average <strong>{report.average ?? '—'}%</strong> ({report.overallGrade ?? '—'}) · Position <strong>{report.position ?? '—'}</strong> of {report.classSize} · Attendance: {report.attendance.present} present, {report.attendance.late} late, {report.attendance.absent} absent.</p>
+        </div>
+      )}
+    </Card>
+  )
+}

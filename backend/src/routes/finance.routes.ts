@@ -111,6 +111,8 @@ const invoiceColumns = `
   i.grade,
   i.fee_name AS "feeName",
   i.amount::float8 AS amount,
+  i.discount_amount::float8 AS "discountAmount",
+  i.discount_reason AS "discountReason",
   COALESCE(payment_totals.paid, 0)::float8 AS paid,
   TO_CHAR(i.due_date, 'YYYY-MM-DD') AS "dueDate"
 `
@@ -344,6 +346,44 @@ router.post('/invoices', async (req, res) => {
       })
     }
 
+    // An active scholarship for this student lowers the invoice
+    // automatically (when no explicit amount was given).
+    let discountAmount = 0
+    let discountReason = ''
+
+    if (invoice.amount === undefined) {
+      const scholarship = await pool.query(
+        `SELECT kind, discount_type, discount_value
+         FROM scholarships
+         WHERE student_id = $1 AND active
+         ORDER BY created_at`,
+        [selected.student_id],
+      )
+
+      for (const row of scholarship.rows) {
+        const value = Number(row.discount_value)
+        const amount =
+          row.discount_type === 'Percent' ? (feeAmount * value) / 100 : value
+
+        discountAmount += amount
+        discountReason = discountReason
+          ? `${discountReason}, ${row.kind}`
+          : row.kind
+      }
+
+      discountAmount = Math.min(Math.round(discountAmount * 100) / 100, feeAmount)
+    }
+
+    const netAmount = Math.round((invoiceAmount - discountAmount) * 100) / 100
+
+    if (netAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'The scholarship covers the full fee, so no invoice is needed for this student.',
+      })
+    }
+
     const result = await pool.query(
       `INSERT INTO invoices (
          student_id,
@@ -353,9 +393,11 @@ router.post('/invoices', async (req, res) => {
          fee_name,
          amount,
          due_date,
-         created_by
+         created_by,
+         discount_amount,
+         discount_reason
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING
          id::text AS id,
          invoice_no AS "invoiceNo",
@@ -364,6 +406,8 @@ router.post('/invoices', async (req, res) => {
          grade,
          fee_name AS "feeName",
          amount::float8 AS amount,
+         discount_amount::float8 AS "discountAmount",
+         discount_reason AS "discountReason",
          0::float8 AS paid,
          TO_CHAR(due_date, 'YYYY-MM-DD') AS "dueDate"`,
       [
@@ -372,9 +416,11 @@ router.post('/invoices', async (req, res) => {
         selected.grade,
         selected.fee_structure_id,
         selected.fee_name,
-        invoiceAmount,
+        netAmount,
         invoice.dueDate,
         res.locals.authUser.id,
+        discountAmount,
+        discountReason,
       ],
     )
 
@@ -400,6 +446,7 @@ router.get('/payments', async (_req, res) => {
     const result = await pool.query(
       `SELECT
          p.id::text AS id,
+         p.receipt_no AS "receiptNo",
          i.invoice_no AS "invoiceNo",
          i.student_name AS "studentName",
          p.amount::float8 AS amount,
@@ -506,6 +553,7 @@ router.post('/payments', async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING
          id::text AS id,
+         receipt_no AS "receiptNo",
          amount::float8 AS amount,
          method,
          TO_CHAR(payment_date, 'YYYY-MM-DD') AS date,

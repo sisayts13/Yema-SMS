@@ -4,19 +4,20 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import {
   LayoutDashboard,
-  Users,
   GraduationCap,
-  BookOpen,
-  Library,
   FileBarChart,
-  CalendarDays,
-  Wallet,
-  ClipboardCheck,
-  Settings as SettingsIcon,
   Menu,
   X,
   KeyRound,
   LogOut,
+  ChevronDown,
+  Landmark,
+  ShoppingCart,
+  Boxes,
+  Briefcase,
+  Bus,
+  Megaphone,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -28,6 +29,7 @@ import {
   Link,
   Navigate,
   Outlet,
+  useLocation,
   useNavigate,
 } from 'react-router-dom'
 
@@ -46,12 +48,45 @@ import Attendance from './pages/Attendance'
 import Finance from './pages/Finance'
 import Assessments from './pages/Assessments'
 import Settings from './pages/Settings'
+import Admissions from './pages/Admissions'
+import Inventory from './pages/Inventory'
+import Communication from './pages/Communication'
+import Audit from './pages/Audit'
+import { Transport, Library } from './pages/Operations'
+import Income from './pages/finance/Income'
+import Expenses from './pages/finance/Expenses'
+import Receivables from './pages/finance/Receivables'
+import Payables from './pages/finance/Payables'
+import Cash from './pages/finance/Cash'
+import Budgets from './pages/finance/Budgets'
+import Approvals from './pages/finance/Approvals'
+import Ledger from './pages/finance/Ledger'
+import Statements from './pages/finance/Statements'
+import Suppliers from './pages/procurement/Suppliers'
+import Orders from './pages/procurement/Orders'
+import Staff from './pages/hr/Staff'
+import Leave from './pages/hr/Leave'
+import Payroll from './pages/hr/Payroll'
 
 
 interface ProfileResponse {
   success: boolean
   mustChangePassword?: boolean
   user?: AuthUser
+}
+
+interface NavItem {
+  name: string
+  path: string
+  page: PageKey
+  end?: boolean
+  badge?: number
+}
+
+interface NavGroup {
+  label: string
+  icon: LucideIcon
+  items: NavItem[]
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -71,6 +106,9 @@ function ProtectedLayout() {
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
+  const [pendingApprovals, setPendingApprovals] = useState(0)
+  const location = useLocation()
 
   useEffect(() => {
     let isMounted = true
@@ -125,6 +163,46 @@ function ProtectedLayout() {
     }
   }, [])
 
+  // The administrator sees how many requests wait for approval.
+  const isAdminUser = currentUser?.role === 'school_admin'
+
+  useEffect(() => {
+    if (!isAdminUser) return
+
+    let active = true
+
+    const load = async () => {
+      const response = await fetch(`${API_BASE_URL}/api/accounting/approvals`, {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      }).catch(() => null)
+
+      if (!active || !response?.ok) return
+
+      const data = (await response.json().catch(() => null)) as {
+        expenses?: unknown[]
+        purchaseOrders?: unknown[]
+        leave?: unknown[]
+      } | null
+
+      if (active && data) {
+        setPendingApprovals(
+          (data.expenses?.length ?? 0) +
+            (data.purchaseOrders?.length ?? 0) +
+            (data.leave?.length ?? 0),
+        )
+      }
+    }
+
+    void load()
+    window.addEventListener('yema:approvals-changed', load)
+
+    return () => {
+      active = false
+      window.removeEventListener('yema:approvals-changed', load)
+    }
+  }, [isAdminUser, location.pathname])
+
   async function handleLogout() {
     setLoggingOut(true)
     setLogoutError('')
@@ -161,28 +239,82 @@ function ProtectedLayout() {
     }
   }
 
-  const menuItems: Array<{
-    name: string
-    path: string
-    page: PageKey
-    icon: LucideIcon
-  }> = [
-    { name: 'Dashboard', path: '/dashboard', page: 'dashboard', icon: LayoutDashboard },
-    { name: 'Students', path: '/students', page: 'students', icon: Users },
-    { name: 'Teachers', path: '/teachers', page: 'teachers', icon: GraduationCap },
-    { name: 'Academics', path: '/academics', page: 'academics', icon: BookOpen },
-    { name: 'Subjects', path: '/subjects', page: 'subjects', icon: Library },
-    { name: 'Attendance', path: '/attendance', page: 'attendance', icon: CalendarDays },
-    { name: 'Finance', path: '/finance', page: 'finance', icon: Wallet },
-    { name: 'Assessments', path: '/assessments', page: 'assessments', icon: ClipboardCheck },
-    { name: 'Reports', path: '/reports', page: 'reports', icon: FileBarChart },
-    { name: 'Settings', path: '/settings', page: 'settings', icon: SettingsIcon },
+  // The sidebar: single links and collapsible groups.
+  const allGroups: NavGroup[] = [
+    { label: 'Dashboard', icon: LayoutDashboard, items: [{ name: 'Dashboard', path: '/dashboard', page: 'dashboard' }] },
+    {
+      label: 'Academics',
+      icon: GraduationCap,
+      items: [
+        { name: 'Students', path: '/students', page: 'students' },
+        { name: 'Teachers', path: '/teachers', page: 'teachers' },
+        { name: 'Classes & Timetable', path: '/academics', page: 'academics' },
+        { name: 'Subjects', path: '/subjects', page: 'subjects' },
+        { name: 'Attendance', path: '/attendance', page: 'attendance' },
+        { name: 'Assessments & Reports', path: '/assessments', page: 'assessments' },
+        { name: 'Admissions', path: '/admissions', page: 'admissions' },
+      ],
+    },
+    {
+      label: 'Finance & Accounting',
+      icon: Landmark,
+      items: [
+        { name: 'Fees & Invoices', path: '/finance', page: 'finance', end: true },
+        { name: 'Income', path: '/finance/income', page: 'income' },
+        { name: 'Expenses & Vouchers', path: '/finance/expenses', page: 'expenses' },
+        { name: 'Receivables & Receipts', path: '/finance/receivables', page: 'receivables' },
+        { name: 'Payables & Payments', path: '/finance/payables', page: 'payables' },
+        { name: 'Cash, Petty Cash & Bank', path: '/finance/cash', page: 'cash' },
+        { name: 'Budgets & Settings', path: '/finance/budgets', page: 'budgets' },
+        { name: 'Approvals', path: '/finance/approvals', page: 'approvals', badge: pendingApprovals },
+        { name: 'Ledger', path: '/finance/ledger', page: 'ledger' },
+        { name: 'Statements & Reports', path: '/finance/statements', page: 'statements' },
+      ],
+    },
+    {
+      label: 'Procurement',
+      icon: ShoppingCart,
+      items: [
+        { name: 'Suppliers', path: '/procurement/suppliers', page: 'suppliers' },
+        { name: 'Purchase Orders', path: '/procurement/orders', page: 'orders' },
+      ],
+    },
+    { label: 'Inventory', icon: Boxes, items: [{ name: 'Inventory', path: '/inventory', page: 'inventory' }] },
+    {
+      label: 'HR & Payroll',
+      icon: Briefcase,
+      items: [
+        { name: 'Staff', path: '/hr/staff', page: 'staff' },
+        { name: 'Leave', path: '/hr/leave', page: 'leave' },
+        { name: 'Payroll', path: '/hr/payroll', page: 'payroll' },
+      ],
+    },
+    {
+      label: 'Operations',
+      icon: Bus,
+      items: [
+        { name: 'Transport', path: '/operations/transport', page: 'transport' },
+        { name: 'Library', path: '/operations/library', page: 'library' },
+      ],
+    },
+    { label: 'Announcements', icon: Megaphone, items: [{ name: 'Announcements & Calendar', path: '/communication', page: 'communication' }] },
+    { label: 'Reports', icon: FileBarChart, items: [{ name: 'Reports', path: '/reports', page: 'reports' }] },
+    {
+      label: 'Administration',
+      icon: ShieldCheck,
+      items: [
+        { name: 'Audit Log', path: '/audit', page: 'audit' },
+        { name: 'Settings', path: '/settings', page: 'settings' },
+      ],
+    },
   ]
 
-  // Show only the pages this user's role may open.
-  const visibleMenuItems = menuItems.filter((item) =>
-    canAccessPage(currentUser?.role ?? '', item.page),
-  )
+  const navGroups = allGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canAccessPage(currentUser?.role ?? '', item.page)),
+    }))
+    .filter((group) => group.items.length > 0)
 
   if (checking) {
     return (
@@ -219,6 +351,13 @@ function ProtectedLayout() {
       .join('')
       .toUpperCase() || 'Y'
 
+  const linkClass = (isActive: boolean) =>
+    `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+      isActive
+        ? 'bg-[#0b1f3d] text-white shadow-md shadow-[#0b1f3d]/20'
+        : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
+    }`
+
   const navigation = (
     <nav className="flex-1 overflow-y-auto px-4 py-4">
       <p className="mb-2 px-3 text-xs font-bold uppercase tracking-widest text-slate-400">
@@ -226,25 +365,79 @@ function ProtectedLayout() {
       </p>
 
       <div className="space-y-1">
-        {visibleMenuItems.map((item) => {
-          const Icon = item.icon
+        {navGroups.map((group) => {
+          const Icon = group.icon
+
+          // A group with one page is a plain link.
+          if (group.items.length === 1) {
+            const item = group.items[0]
+
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end={item.end}
+                onClick={() => setMenuOpen(false)}
+                className={({ isActive }) => linkClass(isActive)}
+              >
+                <Icon size={19} />
+                {item.name}
+              </NavLink>
+            )
+          }
+
+          const containsActive = group.items.some((item) =>
+            item.end
+              ? location.pathname === item.path
+              : location.pathname === item.path ||
+                location.pathname.startsWith(`${item.path}/`),
+          )
+          const isOpen = openGroups[group.label] ?? containsActive
+          const groupBadge = group.items.reduce((sum, item) => sum + (item.badge ?? 0), 0)
 
           return (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              onClick={() => setMenuOpen(false)}
-              className={({ isActive }) =>
-                `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                  isActive
-                    ? 'bg-[#0b1f3d] text-white shadow-md shadow-[#0b1f3d]/20'
-                    : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
-                }`
-              }
-            >
-              <Icon size={19} />
-              {item.name}
-            </NavLink>
+            <div key={group.label}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpenGroups({ ...openGroups, [group.label]: !isOpen })}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                  containsActive ? 'bg-[#eef3fb] text-[#0b1f3d]' : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
+                }`}
+              >
+                <Icon size={19} />
+                <span className="flex-1 text-left">{group.label}</span>
+                {groupBadge > 0 && !isOpen && (
+                  <span className="rounded-full bg-[#d4a017] px-2 text-xs font-bold text-[#0b1f3d]">{groupBadge}</span>
+                )}
+                <ChevronDown size={16} className={`text-slate-400 transition ${isOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isOpen && (
+                <div className="ml-5 mt-1 space-y-0.5 border-l-2 border-[#e6eaf5] pl-3">
+                  {group.items.map((item) => (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      end={item.end ?? false}
+                      onClick={() => setMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
+                          isActive
+                            ? 'bg-[#0b1f3d] text-white'
+                            : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
+                        }`
+                      }
+                    >
+                      {item.name}
+                      {item.badge ? (
+                        <span className="rounded-full bg-[#d4a017] px-2 text-xs font-bold text-[#0b1f3d]">{item.badge}</span>
+                      ) : null}
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
           )
         })}
       </div>
@@ -470,16 +663,96 @@ function App() {
             element={<RequirePage page="attendance"><Attendance /></RequirePage>}
           />
           <Route
-            path="/finance"
-            element={<RequirePage page="finance"><Finance /></RequirePage>}
-          />
-          <Route
             path="/assessments"
             element={<RequirePage page="assessments"><Assessments /></RequirePage>}
           />
           <Route
+            path="/admissions"
+            element={<RequirePage page="admissions"><Admissions /></RequirePage>}
+          />
+          <Route
+            path="/finance"
+            element={<RequirePage page="finance"><Finance /></RequirePage>}
+          />
+          <Route
+            path="/finance/income"
+            element={<RequirePage page="income"><Income /></RequirePage>}
+          />
+          <Route
+            path="/finance/expenses"
+            element={<RequirePage page="expenses"><Expenses /></RequirePage>}
+          />
+          <Route
+            path="/finance/receivables"
+            element={<RequirePage page="receivables"><Receivables /></RequirePage>}
+          />
+          <Route
+            path="/finance/payables"
+            element={<RequirePage page="payables"><Payables /></RequirePage>}
+          />
+          <Route
+            path="/finance/cash"
+            element={<RequirePage page="cash"><Cash /></RequirePage>}
+          />
+          <Route
+            path="/finance/budgets"
+            element={<RequirePage page="budgets"><Budgets /></RequirePage>}
+          />
+          <Route
+            path="/finance/approvals"
+            element={<RequirePage page="approvals"><Approvals /></RequirePage>}
+          />
+          <Route
+            path="/finance/ledger"
+            element={<RequirePage page="ledger"><Ledger /></RequirePage>}
+          />
+          <Route
+            path="/finance/statements"
+            element={<RequirePage page="statements"><Statements /></RequirePage>}
+          />
+          <Route
+            path="/procurement/suppliers"
+            element={<RequirePage page="suppliers"><Suppliers /></RequirePage>}
+          />
+          <Route
+            path="/procurement/orders"
+            element={<RequirePage page="orders"><Orders /></RequirePage>}
+          />
+          <Route
+            path="/inventory"
+            element={<RequirePage page="inventory"><Inventory /></RequirePage>}
+          />
+          <Route
+            path="/hr/staff"
+            element={<RequirePage page="staff"><Staff /></RequirePage>}
+          />
+          <Route
+            path="/hr/leave"
+            element={<RequirePage page="leave"><Leave /></RequirePage>}
+          />
+          <Route
+            path="/hr/payroll"
+            element={<RequirePage page="payroll"><Payroll /></RequirePage>}
+          />
+          <Route
+            path="/operations/transport"
+            element={<RequirePage page="transport"><Transport /></RequirePage>}
+          />
+          <Route
+            path="/operations/library"
+            element={<RequirePage page="library"><Library /></RequirePage>}
+          />
+          <Route
+            path="/communication"
+            element={<RequirePage page="communication"><Communication /></RequirePage>}
+          />
+          <Route
             path="/reports"
             element={<RequirePage page="reports"><Reports /></RequirePage>}
+          />
+          <Route
+            path="/audit"
+            element={<RequirePage page="audit"><Audit /></RequirePage>}
           />
           <Route
             path="/settings"

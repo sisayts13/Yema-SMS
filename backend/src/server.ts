@@ -15,6 +15,16 @@ import reportsRoutes from './routes/reports.routes'
 import settingsRoutes from './routes/settings.routes'
 import usersRoutes from './routes/users.routes'
 import dashboardRoutes from './routes/dashboard.routes'
+import academicsRoutes from './routes/academics.routes'
+import feeToolsRoutes from './routes/fee-tools.routes'
+import accountingRoutes from './routes/accounting.routes'
+import procurementRoutes from './routes/procurement.routes'
+import inventoryRoutes from './routes/inventory.routes'
+import hrRoutes from './routes/hr.routes'
+import admissionsRoutes from './routes/admissions.routes'
+import operationsRoutes from './routes/operations.routes'
+import communicationRoutes from './routes/communication.routes'
+import auditRoutes from './routes/audit.routes'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -100,6 +110,16 @@ app.use('/api/reports', reportsRoutes)
 app.use('/api/settings', settingsRoutes)
 app.use('/api/users', usersRoutes)
 app.use('/api/dashboard', dashboardRoutes)
+app.use('/api/academics', academicsRoutes)
+app.use('/api/fee-tools', feeToolsRoutes)
+app.use('/api/accounting', accountingRoutes)
+app.use('/api/procurement', procurementRoutes)
+app.use('/api/inventory', inventoryRoutes)
+app.use('/api/hr', hrRoutes)
+app.use('/api/admissions', admissionsRoutes)
+app.use('/api/operations', operationsRoutes)
+app.use('/api/communication', communicationRoutes)
+app.use('/api/audit', auditRoutes)
 
 // Unknown API routes.
 app.use('/api', (_req, res) => {

@@ -8,12 +8,33 @@ export type PageKey =
   | 'academics'
   | 'subjects'
   | 'attendance'
-  | 'finance'
   | 'assessments'
+  | 'admissions'
+  | 'finance'
+  | 'income'
+  | 'expenses'
+  | 'receivables'
+  | 'payables'
+  | 'cash'
+  | 'budgets'
+  | 'approvals'
+  | 'ledger'
+  | 'statements'
+  | 'suppliers'
+  | 'orders'
+  | 'inventory'
+  | 'staff'
+  | 'leave'
+  | 'payroll'
+  | 'transport'
+  | 'library'
+  | 'communication'
   | 'reports'
+  | 'audit'
   | 'settings'
 
 const everyone = ['school_admin', 'registrar', 'teacher', 'accountant']
+const money = ['school_admin', 'accountant']
 
 const pageRoles: Record<PageKey, readonly string[]> = {
   dashboard: everyone,
@@ -22,9 +43,29 @@ const pageRoles: Record<PageKey, readonly string[]> = {
   academics: everyone,
   subjects: everyone,
   attendance: everyone,
-  finance: ['school_admin', 'accountant'],
   assessments: everyone,
+  admissions: ['school_admin', 'registrar'],
+  finance: money,
+  income: money,
+  expenses: money,
+  receivables: money,
+  payables: money,
+  cash: money,
+  budgets: money,
+  approvals: ['school_admin'],
+  ledger: money,
+  statements: money,
+  suppliers: money,
+  orders: money,
+  inventory: everyone,
+  staff: money,
+  leave: ['school_admin', 'registrar', 'accountant'],
+  payroll: money,
+  transport: everyone,
+  library: everyone,
+  communication: everyone,
   reports: everyone,
+  audit: ['school_admin'],
   settings: everyone,
 }
 
