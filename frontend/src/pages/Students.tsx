@@ -1,6 +1,9 @@
 import { API_BASE_URL } from '../config'
 import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import { api } from '../api'
+import StudentFormModal from './students/StudentFormModal'
+import { emptyStudent, fromServer, printRegistrationForm } from './students/studentForm'
+import type { StudentDetail } from './students/studentForm'
 
 
 type PaymentStatus = 'Paid' | 'Partially Paid' | 'Unpaid'
@@ -18,25 +21,11 @@ type Student = {
   paymentStatus: PaymentStatus
 }
 
-type StudentForm = Omit<Student, 'paymentStatus'>
-
 type ApiResponse = {
   success?: boolean
   message?: string
   students?: Student[]
   student?: Student
-}
-
-const emptyForm: StudentForm = {
-  id: '',
-  name: '',
-  gender: 'Male',
-  grade: '',
-  section: '',
-  guardian: '',
-  phone: '',
-  admissionDate: '',
-  status: 'Active',
 }
 
 async function apiRequest(
@@ -126,7 +115,6 @@ function enrollmentBadgeClass(status: Student['status']): string {
 export default function Students() {
   const [students, setStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
   const [pageError, setPageError] = useState('')
   const [search, setSearch] = useState('')
   const [gradeFilter, setGradeFilter] = useState('All')
@@ -136,9 +124,7 @@ export default function Students() {
     'All' | PaymentStatus
   >('All')
 
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  const [isEditing, setIsEditing] = useState(false)
-  const [form, setForm] = useState<StudentForm>(emptyForm)
+  const [formState, setFormState] = useState<{ initial: StudentDetail; editing: boolean } | null>(null)
 
   // Load students from the backend.
   const loadStudents = async () => {
@@ -234,99 +220,28 @@ export default function Students() {
   }, [students, reportFilter])
 
   // Open an empty registration form.
-  const openCreateModal = () => {
-    setForm(emptyForm)
-    setIsEditing(false)
-    setIsModalOpen(true)
-  }
+  const openCreateModal = () => setFormState({ initial: emptyStudent(), editing: false })
 
-  // Open the form with existing student details.
-  const editStudent = (student: Student) => {
-    setForm({
-      id: student.id,
-      name: student.name,
-      gender: student.gender,
-      grade: student.grade,
-      section: student.section,
-      guardian: student.guardian,
-      phone: student.phone,
-      admissionDate: student.admissionDate?.slice(0, 10) || '',
-      status: student.status,
-    })
-
-    setIsEditing(true)
-    setIsModalOpen(true)
-  }
-
-  const closeModal = () => {
-    if (saving) return
-
-    setIsModalOpen(false)
-    setForm(emptyForm)
-    setIsEditing(false)
-  }
-
-  const updateField = (
-    field: keyof StudentForm,
-    value: string,
-  ) => {
-    setForm((previous) => ({
-      ...previous,
-      [field]: value,
-    }))
-  }
-
-  // Register or update a student.
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-
-    setSaving(true)
+  // Load every registration field, then open the form for editing.
+  const editStudent = async (student: Student) => {
     setPageError('')
 
-    const payload = {
-      fullName: form.name.trim(),
-      gender: form.gender,
-      grade: form.grade.trim(),
-      section: form.section.trim(),
-      admissionDate: form.admissionDate,
-      guardianName: form.guardian.trim(),
-      guardianPhone: form.phone.trim(),
-      status: form.status,
+    const result = await api<{ student: Record<string, unknown> }>(
+      `/api/students/${encodeURIComponent(student.id)}`,
+    )
+
+    if (!result.ok) {
+      setPageError(result.message || 'Unable to load the student.')
+      return
     }
 
-    try {
-      if (isEditing) {
-        await apiRequest(
-          `/students/${encodeURIComponent(form.id)}`,
-          {
-            method: 'PUT',
-            body: JSON.stringify(payload),
-          },
-        )
-      } else {
-        await apiRequest('/students', {
-          method: 'POST',
-          body: JSON.stringify({
-            studentId: form.id.trim(),
-            ...payload,
-          }),
-        })
-      }
+    setFormState({ initial: fromServer(result.data.student), editing: true })
+  }
 
-      setIsModalOpen(false)
-      setForm(emptyForm)
-      setIsEditing(false)
+  const printForm = async (student: Student) => {
+    const problem = await printRegistrationForm(student.id)
 
-      await loadStudents()
-    } catch (error) {
-      setPageError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to save student.',
-      )
-    } finally {
-      setSaving(false)
-    }
+    if (problem) setPageError(problem)
   }
 
   // Delete a student.
@@ -383,7 +298,7 @@ export default function Students() {
             onClick={openCreateModal}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
           >
-            + Register Student
+            + Register Student | ተማሪ ይመዝግቡ
           </button>
         </div>
       </div>
@@ -612,7 +527,15 @@ export default function Students() {
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => editStudent(student)}
+                          onClick={() => void printForm(student)}
+                          className="rounded-md px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          Print form
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void editStudent(student)}
                           className="rounded-md px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
                         >
                           Edit
@@ -782,224 +705,17 @@ export default function Students() {
         </div>
       </section>
 
-      {/* Student registration and editing modal */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeModal()
+      {formState && (
+        <StudentFormModal
+          key={formState.initial.studentId || 'new'}
+          initial={formState.initial}
+          isEditing={formState.editing}
+          onClose={() => setFormState(null)}
+          onSaved={() => {
+            setFormState(null)
+            void loadStudents()
           }}
-        >
-          <div className="my-8 w-full max-w-2xl rounded-xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
-              <div>
-                <h2 className="text-lg font-bold text-gray-900">
-                  {isEditing ? 'Edit Student' : 'Register New Student'}
-                </h2>
-                <p className="mt-1 text-sm text-gray-500">
-                  Enter the student's information below.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={saving}
-                className="rounded-lg px-3 py-1 text-2xl text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
-                aria-label="Close form"
-              >
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit}>
-              <div className="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Student ID *
-                  </label>
-                  <input
-                    required
-                    maxLength={30}
-                    value={form.id}
-                    onChange={(event) =>
-                      updateField('id', event.target.value)
-                    }
-                    disabled={isEditing}
-                    placeholder="e.g. YEM-2026-001"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Full Name *
-                  </label>
-                  <input
-                    required
-                    maxLength={150}
-                    value={form.name}
-                    onChange={(event) =>
-                      updateField('name', event.target.value)
-                    }
-                    placeholder="Student full name"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Gender *
-                  </label>
-                  <select
-                    required
-                    value={form.gender}
-                    onChange={(event) =>
-                      updateField('gender', event.target.value)
-                    }
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Grade *
-                  </label>
-                  <input
-                    required
-                    maxLength={30}
-                    value={form.grade}
-                    onChange={(event) =>
-                      updateField('grade', event.target.value)
-                    }
-                    placeholder="e.g. Grade 1"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Section *
-                  </label>
-                  <input
-                    required
-                    maxLength={30}
-                    value={form.section}
-                    onChange={(event) =>
-                      updateField('section', event.target.value)
-                    }
-                    placeholder="e.g. A"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Admission Date *
-                  </label>
-                  <input
-                    required
-                    type="date"
-                    value={form.admissionDate}
-                    onChange={(event) =>
-                      updateField('admissionDate', event.target.value)
-                    }
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Guardian Name *
-                  </label>
-                  <input
-                    required
-                    maxLength={150}
-                    value={form.guardian}
-                    onChange={(event) =>
-                      updateField('guardian', event.target.value)
-                    }
-                    placeholder="Guardian full name"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Guardian Phone *
-                  </label>
-                  <input
-                    required
-                    maxLength={30}
-                    value={form.phone}
-                    onChange={(event) =>
-                      updateField('phone', event.target.value)
-                    }
-                    placeholder="Guardian phone number"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Enrollment Status *
-                  </label>
-                  <select
-                    required
-                    value={form.status}
-                    onChange={(event) =>
-                      updateField('status', event.target.value)
-                    }
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Transferred">Transferred</option>
-                    <option value="Withdrawn">Withdrawn</option>
-                  </select>
-                </div>
-
-                {/* Payment status is not manually editable. */}
-                <div className="sm:col-span-2 rounded-lg border border-indigo-100 bg-indigo-50 p-4">
-                  <p className="text-sm font-semibold text-indigo-900">
-                    Payment Status: Automatically Managed
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-indigo-800">
-                    The student's payment status is calculated from invoices
-                    and payments recorded in Finance Management. Record or
-                    update payments in the Finance module; do not change
-                    payment status here.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col-reverse justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={saving}
-                  className="rounded-lg border border-gray-300 bg-white px-5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving
-                    ? 'Saving...'
-                    : isEditing
-                      ? 'Update Student'
-                      : 'Register Student'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        />
       )}
     </div>
   )
