@@ -11,6 +11,7 @@ import {
   KeyRound,
   LogOut,
   ChevronDown,
+  ChevronRight,
   Landmark,
   ShoppingCart,
   Boxes,
@@ -162,6 +163,34 @@ function ProtectedLayout() {
       isMounted = false
     }
   }, [])
+
+  // Small school snapshot under the menu (counts and phone).
+  const [snapshot, setSnapshot] = useState<{ students: number; teachers: number; phone: string } | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const today = new Date().toLocaleDateString('en-CA')
+
+    void fetch(`${API_BASE_URL}/api/dashboard?today=${today}`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (active && data?.students) {
+          setSnapshot({
+            students: data.students.active,
+            teachers: data.teachers?.active ?? 0,
+            phone: data.school?.phone ?? '',
+          })
+        }
+      })
+      .catch(() => undefined)
+
+    return () => {
+      active = false
+    }
+  }, [location.pathname])
 
   // The administrator sees how many requests wait for approval.
   const isAdminUser = currentUser?.role === 'school_admin'
@@ -352,15 +381,15 @@ function ProtectedLayout() {
       .toUpperCase() || 'Y'
 
   const linkClass = (isActive: boolean) =>
-    `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${
+    `flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[17px] font-medium transition ${
       isActive
         ? 'bg-[#0b1f3d] text-white shadow-md shadow-[#0b1f3d]/20'
         : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
     }`
 
   const navigation = (
-    <nav className="flex-1 overflow-y-auto px-4 py-4">
-      <p className="mb-2 px-3 text-xs font-bold uppercase tracking-widest text-slate-400">
+    <nav className="flex-1 overflow-y-auto px-3 py-4">
+      <p className="mb-3 px-3 text-sm font-semibold uppercase tracking-wide text-slate-400">
         Navigation
       </p>
 
@@ -380,7 +409,7 @@ function ProtectedLayout() {
                 onClick={() => setMenuOpen(false)}
                 className={({ isActive }) => linkClass(isActive)}
               >
-                <Icon size={19} />
+                <Icon size={21} />
                 {item.name}
               </NavLink>
             )
@@ -401,16 +430,16 @@ function ProtectedLayout() {
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpenGroups({ ...openGroups, [group.label]: !isOpen })}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-[17px] font-medium transition ${
                   containsActive ? 'bg-[#eef3fb] text-[#0b1f3d]' : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
                 }`}
               >
-                <Icon size={19} />
+                <Icon size={21} />
                 <span className="flex-1 text-left">{group.label}</span>
                 {groupBadge > 0 && !isOpen && (
                   <span className="rounded-full bg-[#d4a017] px-2 text-xs font-bold text-[#0b1f3d]">{groupBadge}</span>
                 )}
-                <ChevronDown size={16} className={`text-slate-400 transition ${isOpen ? 'rotate-180' : ''}`} />
+                {isOpen ? <ChevronDown size={17} className="text-slate-400" /> : <ChevronRight size={17} className="text-slate-400" />}
               </button>
 
               {isOpen && (
@@ -422,7 +451,7 @@ function ProtectedLayout() {
                       end={item.end ?? false}
                       onClick={() => setMenuOpen(false)}
                       className={({ isActive }) =>
-                        `flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
+                        `flex items-center justify-between rounded-lg px-3 py-2 text-base font-medium transition ${
                           isActive
                             ? 'bg-[#0b1f3d] text-white'
                             : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
@@ -443,6 +472,14 @@ function ProtectedLayout() {
       </div>
     </nav>
   )
+
+  const snapshotCard = snapshot ? (
+    <div className="mx-4 mt-2 shrink-0 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+      <div className="flex justify-between py-0.5"><span className="font-medium text-slate-700">Active students</span><span className="font-bold text-[#0b1f3d]">{snapshot.students}</span></div>
+      <div className="flex justify-between py-0.5"><span className="font-medium text-slate-700">Teaching staff</span><span className="font-bold text-[#0b1f3d]">{snapshot.teachers}</span></div>
+      {snapshot.phone && <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-[#173868]">Tel: {snapshot.phone}</p>}
+    </div>
+  ) : null
 
   const userCard = (
     <div className="m-4 shrink-0 rounded-2xl border border-slate-200 bg-white p-4">
@@ -529,8 +566,8 @@ function ProtectedLayout() {
       )}
 
       {/* Header: full width, logo on the left, account controls on the right */}
-      <header className="sticky top-0 z-20 border-b-4 border-[#d4a017] bg-white">
-        <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-20 border-b-2 border-[#d4a017] bg-white">
+        <div className="mx-auto flex h-[5.5rem] max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -540,13 +577,13 @@ function ProtectedLayout() {
             >
               <Menu size={24} />
             </button>
-            <img src={yemaEmblem} alt="" className="h-12 w-12 shrink-0 object-contain" />
+            <img src={yemaEmblem} alt="" className="h-14 w-14 shrink-0 object-contain" />
             <div className="leading-tight">
-              <h2 className="text-lg font-extrabold tracking-tight text-[#0b1f3d] sm:text-xl">
+              <h2 className="text-xl font-extrabold uppercase tracking-tighter text-[#0b1f3d] sm:text-[1.7rem]">
                 Yema Education
               </h2>
-              <p className="hidden text-xs font-semibold text-[#b8860b] sm:block">
-                School Management System
+              <p className="hidden text-sm font-semibold text-[#b8860b] sm:block">
+                የትምህርት ቤት አስተዳደር ሥርዓት
               </p>
             </div>
           </div>
@@ -573,10 +610,11 @@ function ProtectedLayout() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1500px]">
+      <div className="mx-auto flex max-w-[1600px]">
         {/* Desktop sidebar: sits under the header, inside the page container */}
-        <aside className="sticky top-20 hidden h-[calc(100dvh-5rem)] w-64 shrink-0 flex-col md:flex">
+        <aside className="sticky top-[5.5rem] hidden h-[calc(100dvh-5.5rem)] w-72 shrink-0 flex-col md:flex">
           {navigation}
+          {snapshotCard}
           {userCard}
         </aside>
 

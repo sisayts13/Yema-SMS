@@ -201,6 +201,7 @@ router.get('/', async (req, res) => {
       today,
       school: {
         name: (settings.school?.schoolName as string) || 'Yema School',
+        phone: (settings.school?.schoolPhone as string) || '',
         academicYear: (settings.academic?.academicYear as string) || '',
         currentTerm: (settings.academic?.currentTerm as string) || '',
         currency: (settings.finance?.currency as string) || 'ETB',

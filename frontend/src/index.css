@@ -35,18 +35,9 @@ body {
 .module-page h1 {
   color: #0b1f3d;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
 }
 
-.module-page h1::after {
-  content: "";
-  display: block;
-  width: 2.5rem;
-  height: 3px;
-  margin-top: 0.5rem;
-  border-radius: 9999px;
-  background: #d4a017;
-}
 
 .module-page .rounded-2xl.border,
 .module-page .rounded-xl.border.bg-white {

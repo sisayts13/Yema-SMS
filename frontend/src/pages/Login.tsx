@@ -105,10 +105,16 @@ export default function Login() {
         <img
           src={yemaLogo}
           alt="Yema School Management System"
-          className="mx-auto h-[clamp(60px,20dvh,170px)] w-auto"
+          className="mx-auto h-[clamp(48px,15dvh,130px)] w-auto"
         />
-        <p className="mt-2 text-sm text-slate-500 sm:text-base [@media(max-height:620px)]:hidden">
-          Students, staff, attendance, assessments and finance
+        <h1 className="mt-2 text-2xl font-extrabold uppercase tracking-tighter text-[#0b1f3d] sm:text-4xl [@media(max-height:620px)]:hidden">
+          Yema Education
+        </h1>
+        <p className="mt-1 text-lg font-bold text-[#b8860b] [@media(max-height:620px)]:hidden">
+          የትምህርት ቤት አስተዳደር ሥርዓት
+        </p>
+        <p className="mt-1 text-sm text-slate-500 sm:text-base [@media(max-height:620px)]:hidden">
+          School Management System
         </p>
       </header>
 

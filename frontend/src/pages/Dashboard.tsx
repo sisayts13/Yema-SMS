@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { API_BASE_URL } from '../config'
+import emblem from '../assets/yema-emblem.png'
 import { useCurrentUser } from '../auth'
 import { canAccessPage, type PageKey } from '../permissions'
 
@@ -102,23 +103,23 @@ function KpiCard({
   tone: string
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-500">{label}</p>
-          <p className="mt-2 truncate text-3xl font-extrabold tracking-tighter text-[#0b1f3d]">
+          <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+          <p className="mt-3 truncate text-3xl font-extrabold tracking-tighter text-[#0b1f3d]">
             {value}
           </p>
         </div>
 
         <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}
         >
-          <Icon size={22} />
+          <Icon size={20} />
         </div>
       </div>
 
-      <p className="mt-3 text-xs font-medium text-slate-500">{detail}</p>
+      <p className="mt-3 text-sm text-slate-500">{detail}</p>
     </div>
   )
 }
@@ -133,7 +134,7 @@ function Panel({
   children: ReactNode
 }) {
   return (
-    <section className="rounded-2xl border border-t-4 border-slate-200 border-t-[#d4a017] bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <h2 className="text-lg font-extrabold tracking-tight text-[#0b1f3d]">
         {title}
       </h2>
@@ -141,6 +142,13 @@ function Panel({
       <div className="mt-4">{children}</div>
     </section>
   )
+}
+
+const ROLE_TITLES: Record<string, string> = {
+  school_admin: 'School Administrator',
+  registrar: 'Registrar',
+  teacher: 'Teacher',
+  accountant: 'Accountant',
 }
 
 export default function Dashboard() {
@@ -260,14 +268,20 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Welcome banner */}
-      <section className="flex flex-col gap-4 rounded-2xl bg-[#0b1f3d] p-6 text-white shadow-lg shadow-[#0b1f3d]/20 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <section className="flex flex-col gap-4 rounded-3xl bg-[#0b1f3d] p-7 text-white shadow-lg shadow-[#0b1f3d]/20 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-5">
+          <img src={emblem} alt="" className="h-20 w-20 shrink-0 rounded-2xl bg-white object-contain p-2" />
+          <div>
+          <p className="text-sm font-semibold uppercase tracking-wide text-[#cad5e2]">
+            {summary?.school.name ?? 'Yema School'}
+          </p>
           <h1 className="!text-white text-2xl font-extrabold tracking-tighter sm:text-3xl">
             Welcome{firstName ? `, ${firstName}` : ''}
           </h1>
-          <p className="mt-1 text-sm text-[#cad5e2]">
-            {summary?.school.name ?? 'Yema School'} · School Management System
+          <p className="mt-1 text-base text-[#cad5e2]">
+            {ROLE_TITLES[user?.role ?? ''] ?? 'Staff'} · School Management System
           </p>
+          </div>
         </div>
 
         <div className="text-sm sm:text-right">
