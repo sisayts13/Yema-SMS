@@ -352,7 +352,7 @@ function ProtectedLayout() {
       .toUpperCase() || 'Y'
 
   const linkClass = (isActive: boolean) =>
-    `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+    `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${
       isActive
         ? 'bg-[#0b1f3d] text-white shadow-md shadow-[#0b1f3d]/20'
         : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
@@ -401,7 +401,7 @@ function ProtectedLayout() {
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpenGroups({ ...openGroups, [group.label]: !isOpen })}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition ${
                   containsActive ? 'bg-[#eef3fb] text-[#0b1f3d]' : 'text-slate-600 hover:bg-[#eef3fb] hover:text-[#0b1f3d]'
                 }`}
               >
@@ -445,7 +445,7 @@ function ProtectedLayout() {
   )
 
   const userCard = (
-    <div className="m-4 rounded-2xl border border-slate-200 bg-[#f8f9fc] p-4">
+    <div className="m-4 shrink-0 rounded-2xl border border-slate-200 bg-white p-4">
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0b1f3d] text-sm font-bold text-[#d4a017]">
           {initials}
@@ -455,6 +455,7 @@ function ProtectedLayout() {
           <p className="truncate text-sm font-bold text-[#0b1f3d]">
             {displayName}
           </p>
+          <span className="inline-block rounded-full bg-[#eef3fb] px-2 text-[10px] font-bold uppercase text-[#173868]">{roleLabel}</span>
           <p className="truncate text-xs text-slate-500">
             {currentUser?.email || currentUser?.username}
           </p>
@@ -502,13 +503,6 @@ function ProtectedLayout() {
   return (
     <div className="min-h-dvh bg-[#f3f5fa] text-slate-800">
 
-      {/* Desktop sidebar */}
-      <aside className="fixed left-0 top-0 z-30 hidden h-dvh w-64 flex-col border-r border-slate-200 bg-white md:flex">
-        {brand}
-        {navigation}
-        {userCard}
-      </aside>
-
       {/* Mobile drawer */}
       {menuOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
@@ -534,11 +528,9 @@ function ProtectedLayout() {
         </div>
       )}
 
-      {/* Main content */}
-      <div className="md:ml-64">
-
-        {/* Header */}
-        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b-4 border-[#d4a017] bg-white px-4 py-2 sm:px-6">
+      {/* Header: full width, logo on the left, account controls on the right */}
+      <header className="sticky top-0 z-20 border-b-4 border-[#d4a017] bg-white">
+        <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -548,9 +540,9 @@ function ProtectedLayout() {
             >
               <Menu size={24} />
             </button>
-
+            <img src={yemaEmblem} alt="" className="h-12 w-12 shrink-0 object-contain" />
             <div className="leading-tight">
-              <h2 className="text-base font-extrabold tracking-tight text-[#0b1f3d] sm:text-lg">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#0b1f3d] sm:text-xl">
                 Yema Education
               </h2>
               <p className="hidden text-xs font-semibold text-[#b8860b] sm:block">
@@ -563,14 +555,10 @@ function ProtectedLayout() {
             <span className="hidden rounded-full bg-[#f3e8ff] px-3 py-1 text-xs font-bold text-[#59168b] sm:inline">
               {roleLabel}
             </span>
-
             <div className="hidden text-right leading-tight sm:block">
               <p className="text-sm font-bold text-[#0b1f3d]">{displayName}</p>
-              <p className="text-xs text-slate-500">
-                {currentUser?.email || currentUser?.username}
-              </p>
+              <p className="text-xs text-slate-500">{currentUser?.email || currentUser?.username}</p>
             </div>
-
             <button
               type="button"
               onClick={handleLogout}
@@ -579,12 +567,20 @@ function ProtectedLayout() {
               aria-label="Sign Out"
             >
               <LogOut size={17} />
-              <span className="hidden sm:inline">
-                {loggingOut ? 'Signing out...' : 'Sign Out'}
-              </span>
+              <span className="hidden sm:inline">{loggingOut ? 'Signing out...' : 'Sign Out'}</span>
             </button>
           </div>
-        </header>
+        </div>
+      </header>
+
+      <div className="mx-auto flex max-w-[1500px]">
+        {/* Desktop sidebar: sits under the header, inside the page container */}
+        <aside className="sticky top-20 hidden h-[calc(100dvh-5rem)] w-64 shrink-0 flex-col md:flex">
+          {navigation}
+          {userCard}
+        </aside>
+
+      <div className="min-w-0 flex-1">
 
         {/* Logout error */}
         {logoutError && (
@@ -602,6 +598,7 @@ function ProtectedLayout() {
             <Outlet />
           </AuthContext.Provider>
         </main>
+      </div>
       </div>
     </div>
   )
