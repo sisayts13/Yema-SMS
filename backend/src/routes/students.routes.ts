@@ -289,12 +289,15 @@ router.put('/:id', async (req, res) => {
 
     const student = validation.data
     const record = student as unknown as Record<string, unknown>
+    // Only form fields present in the request are changed, so partial updates keep the rest.
+    const sent = req.body as Record<string, unknown>
+    const present = extra.filter(([k]) => k in sent)
     const sets = ['full_name', 'gender', 'grade', 'section', 'admission_date', 'guardian_name',
-      'guardian_phone', 'status', ...extra.map(([, col]) => col)]
+      'guardian_phone', 'status', ...present.map(([, col]) => col)]
     const values = [
       fullNameOf(student), student.gender, student.grade, student.section, student.admissionDate,
       student.guardianName, student.guardianPhone, student.status,
-      ...extra.map(([key]) => record[key] ?? null),
+      ...present.map(([key]) => record[key] ?? null),
     ]
 
     const result = await pool.query(

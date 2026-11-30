@@ -1,6 +1,11 @@
 
 import { API_BASE_URL } from '../config'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api } from '../api'
+import { useCurrentUser } from '../auth'
+import TeacherFormModal from './teachers/TeacherFormModal'
+import { emptyTeacher, fromServer, printTeacherForm } from './teachers/teacherForm'
+import type { TeacherDetail } from './teachers/teacherForm'
 
 type Teacher = {
   id: string
@@ -16,37 +21,8 @@ type Teacher = {
   status: 'Active' | 'On Leave' | 'Resigned'
 }
 
-type TeacherPayload = {
-  teacherId: string
-  fullName: string
-  gender: string
-  phone: string
-  email: string
-  qualification: string
-  specialization: string
-  subjects: string
-  grades: string
-  employmentDate: string
-  status: Teacher['status']
-}
-
-
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100'
-
-const emptyForm: Teacher = {
-  id: '',
-  name: '',
-  gender: '',
-  phone: '',
-  email: '',
-  qualification: '',
-  specialization: '',
-  subjects: '',
-  grades: '',
-  employmentDate: '',
-  status: 'Active',
-}
 
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
@@ -83,16 +59,14 @@ async function apiRequest<T>(
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState<Teacher[]>([])
-  const [form, setForm] = useState<Teacher>(emptyForm)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
-  const [showForm, setShowForm] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [formState, setFormState] = useState<{ initial: TeacherDetail; editing: boolean } | null>(null)
+  const user = useCurrentUser()
+  const isAdmin = user?.role === 'school_admin'
 
-  const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   // Load teacher records from PostgreSQL.
@@ -142,80 +116,26 @@ export default function Teachers() {
   const leaveCount = teachers.filter(t => t.status === 'On Leave').length
   const resignedCount = teachers.filter(t => t.status === 'Resigned').length
 
-  function updateField(field: keyof Teacher, value: string) {
-    setForm(old => ({ ...old, [field]: value }))
-  }
+  // Load every registration field, then open the form for editing.
+  async function editTeacher(teacher: Teacher) {
+    setLoadError('')
 
-  function closeForm() {
-    setForm(emptyForm)
-    setEditingId(null)
-    setShowForm(false)
-    setError('')
-  }
+    const result = await api<{ teacher: Record<string, unknown> }>(
+      `/api/teachers/${encodeURIComponent(teacher.id)}`,
+    )
 
-  // Register a new teacher or update an existing teacher.
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    setError('')
-
-    const payload: TeacherPayload = {
-      teacherId: form.id.trim(),
-      fullName: form.name.trim(),
-      gender: form.gender,
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      qualification: form.qualification.trim(),
-      specialization: form.specialization.trim(),
-      subjects: form.subjects.trim(),
-      grades: form.grades.trim(),
-      employmentDate: form.employmentDate,
-      status: form.status,
+    if (!result.ok) {
+      setLoadError(result.message || 'Unable to load the teacher.')
+      return
     }
 
-    setSubmitting(true)
-
-    try {
-      if (editingId) {
-        const result = await apiRequest<{ teacher: Teacher }>(
-          `/api/teachers/${encodeURIComponent(editingId)}`,
-          {
-            method: 'PUT',
-            body: JSON.stringify(payload),
-          },
-        )
-
-        setTeachers(old =>
-          old.map(teacher =>
-            teacher.id === editingId ? result.teacher : teacher,
-          ),
-        )
-      } else {
-        const result = await apiRequest<{ teacher: Teacher }>(
-          '/api/teachers',
-          {
-            method: 'POST',
-            body: JSON.stringify(payload),
-          },
-        )
-
-        setTeachers(old => [result.teacher, ...old])
-      }
-
-      closeForm()
-    } catch (err) {
-      setError(
-        getErrorMessage(err, 'Unable to save teacher information.'),
-      )
-    } finally {
-      setSubmitting(false)
-    }
+    setFormState({ initial: fromServer(result.data.teacher), editing: true })
   }
 
-  function editTeacher(teacher: Teacher) {
-    setForm({ ...teacher })
-    setEditingId(teacher.id)
-    setShowForm(true)
-    setError('')
+  async function printForm(teacher: Teacher) {
+    const problem = await printTeacherForm(teacher.id, isAdmin)
+
+    if (problem) setLoadError(problem)
   }
 
   // Delete a teacher from PostgreSQL after confirmation.
@@ -256,15 +176,10 @@ export default function Teachers() {
         </div>
 
         <button
-          onClick={() => {
-            setForm(emptyForm)
-            setEditingId(null)
-            setError('')
-            setShowForm(!showForm)
-          }}
+          onClick={() => setFormState({ initial: emptyTeacher(), editing: false })}
           className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
         >
-          + Register Teacher
+          + Register Teacher | መምህር ይመዝግቡ
         </button>
       </div>
 
@@ -297,204 +212,17 @@ export default function Teachers() {
         ))}
       </div>
 
-      {showForm && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">
-              {editingId ? 'Edit Teacher' : 'New Teacher Registration'}
-            </h2>
-            <button
-              type="button"
-              onClick={closeForm}
-              className="text-sm font-medium text-slate-500 hover:text-red-600"
-            >
-              Close
-            </button>
-          </div>
-
-          {error && (
-            <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <h3 className="mb-3 text-sm font-semibold text-indigo-700">
-                1. Personal Information
-              </h3>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <label className="text-sm font-medium">
-                  Teacher ID *
-                  <input
-                    required
-                    value={form.id}
-                    disabled={!!editingId || submitting}
-                    onChange={e => updateField('id', e.target.value)}
-                    className={`${inputClass} mt-2 disabled:bg-slate-100`}
-                    placeholder="e.g. TCH-001"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Full Name *
-                  <input
-                    required
-                    value={form.name}
-                    disabled={submitting}
-                    onChange={e => updateField('name', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                    placeholder="Teacher full name"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Gender *
-                  <select
-                    required
-                    value={form.gender}
-                    disabled={submitting}
-                    onChange={e => updateField('gender', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                  >
-                    <option value="">Select gender</option>
-                    <option>Male</option>
-                    <option>Female</option>
-                  </select>
-                </label>
-
-                <label className="text-sm font-medium">
-                  Phone Number *
-                  <input
-                    required
-                    type="tel"
-                    value={form.phone}
-                    disabled={submitting}
-                    onChange={e => updateField('phone', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                    placeholder="Phone number"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Email Address
-                  <input
-                    type="email"
-                    value={form.email}
-                    disabled={submitting}
-                    onChange={e => updateField('email', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                    placeholder="teacher@example.com"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Employment Date *
-                  <input
-                    required
-                    type="date"
-                    value={form.employmentDate}
-                    disabled={submitting}
-                    onChange={e => updateField('employmentDate', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="mb-3 text-sm font-semibold text-indigo-700">
-                2. Professional Information
-              </h3>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <label className="text-sm font-medium">
-                  Qualification *
-                  <input
-                    required
-                    value={form.qualification}
-                    disabled={submitting}
-                    onChange={e => updateField('qualification', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                    placeholder="e.g. BA, BSc, MA"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Specialization *
-                  <input
-                    required
-                    value={form.specialization}
-                    disabled={submitting}
-                    onChange={e => updateField('specialization', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                    placeholder="e.g. Mathematics"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Assigned Subjects *
-                  <input
-                    required
-                    value={form.subjects}
-                    disabled={submitting}
-                    onChange={e => updateField('subjects', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                    placeholder="e.g. Mathematics, Physics"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Assigned Grades *
-                  <input
-                    required
-                    value={form.grades}
-                    disabled={submitting}
-                    onChange={e => updateField('grades', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                    placeholder="e.g. Grade 9, Grade 10"
-                  />
-                </label>
-
-                <label className="text-sm font-medium">
-                  Employment Status
-                  <select
-                    value={form.status}
-                    disabled={submitting}
-                    onChange={e => updateField('status', e.target.value)}
-                    className={`${inputClass} mt-2`}
-                  >
-                    <option>Active</option>
-                    <option>On Leave</option>
-                    <option>Resigned</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={closeForm}
-                className="rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-medium disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {submitting
-                  ? 'Saving...'
-                  : editingId
-                    ? 'Update Teacher'
-                    : 'Save Teacher'}
-              </button>
-            </div>
-          </form>
-        </div>
+      {formState && (
+        <TeacherFormModal
+          key={formState.initial.teacherId || 'new'}
+          initial={formState.initial}
+          isEditing={formState.editing}
+          onClose={() => setFormState(null)}
+          onSaved={() => {
+            setFormState(null)
+            void loadTeachers()
+          }}
+        />
       )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -577,15 +305,21 @@ export default function Teachers() {
                   <td className="px-4 py-4">
                     <div className="flex gap-3">
                       <button
-                        onClick={() => editTeacher(teacher)}
-                        disabled={!!deletingId || submitting}
+                        onClick={() => void printForm(teacher)}
+                        className="font-medium text-slate-700 hover:underline"
+                      >
+                        Print form
+                      </button>
+                      <button
+                        onClick={() => void editTeacher(teacher)}
+                        disabled={!!deletingId}
                         className="font-medium text-indigo-600 hover:underline disabled:opacity-50"
                       >
                         Edit
                       </button>
                       <button
                         onClick={() => void deleteTeacher(teacher.id)}
-                        disabled={!!deletingId || submitting}
+                        disabled={!!deletingId}
                         className="font-medium text-red-600 hover:underline disabled:opacity-50"
                       >
                         {deletingId === teacher.id ? 'Deleting...' : 'Delete'}
