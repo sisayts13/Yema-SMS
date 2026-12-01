@@ -71,6 +71,16 @@ export function fromServer(row: Record<string, unknown>): StudentDetail {
 
   base.studentId = String(row.studentId ?? row.id ?? '')
 
+  // Students registered before the split-name form only have one full name. Split it so the
+  // required name fields are filled and the record can be edited and saved.
+  if (!base.firstName && typeof row.name === 'string' && row.name.trim()) {
+    const [first = '', father = '', ...rest] = row.name.trim().split(/\s+/)
+
+    base.firstName = first
+    base.fatherName = base.fatherName || father
+    base.grandfatherName = base.grandfatherName || rest.join(' ')
+  }
+
   return base as unknown as StudentDetail
 }
 

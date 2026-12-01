@@ -1,4 +1,4 @@
-
+﻿
 import { API_BASE_URL } from './config'
 import { useEffect, useState, type ReactNode } from 'react'
 
@@ -535,17 +535,20 @@ function ProtectedLayout() {
     </div>
   )
 
-  // Top of the sidebar: emblem, school name and the gold Amharic subtitle.
   const brand = (
-    <div className="shrink-0 border-b-2 border-[#d4a017] px-5 py-5">
-      <div className="flex items-center gap-3">
-        <img src={yemaEmblem} alt="" className="h-14 w-14 shrink-0 object-contain" />
-        <div className="min-w-0 leading-tight">
-          <h1 className="text-xl font-extrabold uppercase tracking-tighter text-[#0b1f3d]">
-            YEMA EDUCATION
-          </h1>
-          <p className="text-sm font-semibold text-[#b8860b]">ትምህርት በኢትዮጵያ</p>
-        </div>
+    <div className="flex h-20 shrink-0 items-center gap-3 border-b border-slate-200 px-5">
+      <img
+        src={yemaEmblem}
+        alt=""
+        className="h-12 w-12 shrink-0 object-contain"
+      />
+      <div className="leading-tight">
+        <h1 className="text-xl font-extrabold tracking-tighter text-[#0b1f3d]">
+          YEMA
+        </h1>
+        <p className="text-[11px] font-bold uppercase tracking-wide text-[#b8860b]">
+          School Management
+        </p>
       </div>
     </div>
   )
@@ -579,7 +582,7 @@ function ProtectedLayout() {
       )}
 
       {/* Header: full width, logo on the left, account controls on the right */}
-      <header className="sticky top-0 z-20 border-b-2 border-[#d4a017] bg-white md:hidden">
+      <header className="sticky top-0 z-20 border-b-2 border-[#d4a017] bg-white">
         <div className="mx-auto flex h-[5.5rem] max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -625,8 +628,7 @@ function ProtectedLayout() {
 
       <div className="mx-auto flex max-w-[1600px]">
         {/* Desktop sidebar: sits under the header, inside the page container */}
-        <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
-          {brand}
+        <aside className="sticky top-[5.5rem] hidden h-[calc(100dvh-5.5rem)] w-72 shrink-0 flex-col md:flex">
           {navigation}
           {snapshotCard}
           {userCard}
