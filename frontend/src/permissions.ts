@@ -20,6 +20,11 @@ export type PageKey =
   | 'approvals'
   | 'ledger'
   | 'statements'
+  | 'finance-overview'
+  | 'fee-setup'
+  | 'payments'
+  | 'adjustments'
+  | 'finance-reports'
   | 'suppliers'
   | 'orders'
   | 'inventory'
@@ -35,6 +40,8 @@ export type PageKey =
 
 const everyone = ['school_admin', 'registrar', 'teacher', 'accountant']
 const money = ['school_admin', 'accountant']
+const financeViewers = ['school_admin', 'accountant', 'auditor']
+const collectors = ['school_admin', 'accountant', 'cashier']
 
 const pageRoles: Record<PageKey, readonly string[]> = {
   dashboard: everyone,
@@ -53,7 +60,12 @@ const pageRoles: Record<PageKey, readonly string[]> = {
   cash: money,
   budgets: money,
   approvals: ['school_admin'],
-  ledger: money,
+  ledger: financeViewers,
+  'finance-overview': financeViewers,
+  'fee-setup': money,
+  payments: collectors,
+  adjustments: money,
+  'finance-reports': financeViewers,
   statements: money,
   suppliers: money,
   orders: money,
@@ -65,7 +77,7 @@ const pageRoles: Record<PageKey, readonly string[]> = {
   library: everyone,
   communication: everyone,
   reports: everyone,
-  audit: ['school_admin'],
+  audit: ['school_admin', 'auditor'],
   settings: everyone,
 }
 

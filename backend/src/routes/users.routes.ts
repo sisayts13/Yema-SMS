@@ -12,6 +12,8 @@ const allowedRoles = [
   'registrar',
   'teacher',
   'accountant',
+  'cashier',
+  'auditor',
 ] as const
 
 const createUserSchema = z.object({

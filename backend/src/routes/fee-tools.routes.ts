@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
-import { requireRole } from '../middleware/authorize.middleware'
+import { requireAccess, requireRole } from '../middleware/authorize.middleware'
 import { crudRouter, f, validId } from '../lib/crud'
 import { audit } from '../lib/audit'
 
@@ -26,7 +26,7 @@ router.use(
     entity: 'scholarship',
     orderBy: 't.created_at DESC',
     searchColumns: ['student_id', 'kind', 'reason'],
-    readRoles: ['school_admin', 'accountant'],
+    readRoles: ['school_admin', 'accountant', 'auditor'],
     writeRoles: ['school_admin'],
     fields: [
       f.ref('studentId', 'student_id', false),
@@ -43,7 +43,13 @@ router.use(
 )
 
 // Everything below is for the school administrator and the accountant.
-router.use(authenticate, requireRole('school_admin', 'accountant'))
+router.use(
+  authenticate,
+  requireAccess(
+    ['school_admin', 'accountant', 'cashier', 'auditor'],
+    ['school_admin', 'accountant', 'cashier'],
+  ),
+)
 
 // GET /api/fee-tools/receipts/:receiptNo
 router.get('/receipts/:receiptNo', async (req, res) => {
@@ -115,7 +121,7 @@ const installmentSchema = z.object({
 
 // POST /api/fee-tools/installments
 // Splits one fee into equal monthly invoices (after any scholarship).
-router.post('/installments', async (req, res) => {
+router.post('/installments', requireRole('school_admin', 'accountant'), async (req, res) => {
   const parsed = installmentSchema.safeParse(req.body)
 
   if (!parsed.success || !validId(parsed.data.feeStructureId)) {
@@ -280,7 +286,7 @@ const reminderSchema = z.object({
 
 // POST /api/fee-tools/reminders
 // Records that a reminder was sent. Yema does not send the message itself.
-router.post('/reminders', async (req, res) => {
+router.post('/reminders', requireRole('school_admin', 'accountant'), async (req, res) => {
   const parsed = reminderSchema.safeParse(req.body)
 
   if (!parsed.success || !validId(parsed.data.invoiceId)) {

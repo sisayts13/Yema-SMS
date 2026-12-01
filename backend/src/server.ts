@@ -25,6 +25,11 @@ import admissionsRoutes from './routes/admissions.routes'
 import operationsRoutes from './routes/operations.routes'
 import communicationRoutes from './routes/communication.routes'
 import auditRoutes from './routes/audit.routes'
+import glRoutes from './routes/gl.routes'
+import feeSetupRoutes from './routes/fee-setup.routes'
+import paymentControlRoutes from './routes/payment-control.routes'
+import financeReportsRoutes from './routes/finance-reports.routes'
+import { syncLedger } from './lib/ledger'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -99,6 +104,19 @@ app.get('/api/health', async (_req, res) => {
 })
 
 // Register all API routes before starting the server.
+// After any successful change, bring the double-entry books up to date.
+app.use('/api', (req, res, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    res.on('finish', () => {
+      if (res.statusCode < 400) {
+        syncLedger().catch((error: unknown) => console.error('Ledger sync error:', error))
+      }
+    })
+  }
+
+  next()
+})
+
 app.use('/api/auth', authRoutes)
 app.use('/api/students', studentsRoutes)
 app.use('/api/teachers', teachersRoutes)
@@ -120,6 +138,10 @@ app.use('/api/admissions', admissionsRoutes)
 app.use('/api/operations', operationsRoutes)
 app.use('/api/communication', communicationRoutes)
 app.use('/api/audit', auditRoutes)
+app.use('/api/gl', glRoutes)
+app.use('/api/fee-setup', feeSetupRoutes)
+app.use('/api/payment-control', paymentControlRoutes)
+app.use('/api/finance-reports', financeReportsRoutes)
 
 // Unknown API routes.
 app.use('/api', (_req, res) => {

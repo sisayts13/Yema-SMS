@@ -5,6 +5,8 @@ export const ROLES = [
   'registrar',
   'teacher',
   'accountant',
+  'cashier',
+  'auditor',
 ] as const
 
 export type Role = (typeof ROLES)[number]
@@ -56,4 +58,16 @@ export function requireRoleForWrites(...allowed: Role[]) {
 
     return check(req, res, next)
   }
+}
+
+/**
+ * Reads need one set of roles, writes another (for example the auditor can
+ * read the books but never change them).
+ */
+export function requireAccess(readRoles: Role[], writeRoles: Role[]) {
+  const read = requireRole(...readRoles)
+  const write = requireRole(...writeRoles)
+
+  return (req: Request, res: Response, next: NextFunction) =>
+    SAFE_METHODS.has(req.method) ? read(req, res, next) : write(req, res, next)
 }

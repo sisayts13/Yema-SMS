@@ -3,12 +3,23 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
-import { requireRole } from '../middleware/authorize.middleware'
+import { requireAccess, requireRole } from '../middleware/authorize.middleware'
+import { assertPeriodOpen, PeriodClosedError } from '../lib/ledger'
 
 const router = Router()
 
 // All Finance endpoints require authentication.
-router.use(authenticate, requireRole('school_admin', 'accountant'))
+router.use(
+  authenticate,
+  requireAccess(
+    ['school_admin', 'accountant', 'cashier', 'auditor'],
+    ['school_admin', 'accountant', 'cashier'],
+  ),
+)
+
+// The cashier collects payments only; invoices and fee setup are for the
+// accountant and administrator.
+const accountantOnly = requireRole('school_admin', 'accountant')
 // GET /api/finance/students
 // Retrieve registered students for invoice creation.
 router.get('/students', async (_req, res) => {
@@ -55,6 +66,8 @@ const feeSchema = z.object({
     'Tuition',
     'Transport',
     'Books',
+    'Uniform',
+    'Meals',
     'Penalty',
     'Registration',
     'Examination',
@@ -63,6 +76,8 @@ const feeSchema = z.object({
   frequency: z.enum(['Monthly', 'Quarterly', 'Yearly']),
   grade: z.string().trim().min(1).max(30),
   amount: moneySchema,
+  academicYear: z.string().trim().max(20).optional().default(''),
+  feeType: z.enum(['Fixed', 'Variable']).optional().default('Fixed'),
 })
 
 const invoiceSchema = z.object({
@@ -99,7 +114,10 @@ const feeColumns = `
   name,
   frequency,
   grade,
-  amount::float8 AS amount
+  amount::float8 AS amount,
+  academic_year AS "academicYear",
+  fee_type AS "feeType",
+  active
 `
 
 // Invoice output with payment totals calculated from actual payments.
@@ -144,7 +162,7 @@ router.get('/fees', async (_req, res) => {
 
 // POST /api/finance/fees
 // Create a fee structure.
-router.post('/fees', async (req, res) => {
+router.post('/fees', accountantOnly, async (req, res) => {
   try {
     const validation = feeSchema.safeParse(req.body)
 
@@ -164,15 +182,19 @@ router.post('/fees', async (req, res) => {
          frequency,
          grade,
          amount,
+         academic_year,
+         fee_type,
          created_by
        )
-       VALUES ($1, $2, $3, $4, $5)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${feeColumns}`,
       [
         fee.name,
         fee.frequency,
         fee.grade,
         fee.amount,
+        fee.academicYear,
+        fee.feeType,
         res.locals.authUser.id,
       ],
     )
@@ -194,9 +216,9 @@ router.post('/fees', async (req, res) => {
 
 // DELETE /api/finance/fees/:id
 // Delete a fee structure only when it is not used by an invoice.
-router.delete('/fees/:id', async (req, res) => {
+router.delete('/fees/:id', accountantOnly, async (req, res) => {
   try {
-    const id = req.params.id
+    const id = String(req.params.id)
 
     if (!isValidId(id)) {
       return res.status(400).json({
@@ -274,7 +296,7 @@ router.get('/invoices', async (_req, res) => {
 
 // POST /api/finance/invoices
 // Create an invoice for a registered student.
-router.post('/invoices', async (req, res) => {
+router.post('/invoices', accountantOnly, async (req, res) => {
   try {
     const validation = invoiceSchema.safeParse(req.body)
 
@@ -491,6 +513,8 @@ router.post('/payments', async (req, res) => {
   let transactionStarted = false
 
   try {
+    await assertPeriodOpen(payment.date, client)
+
     await client.query('BEGIN')
     transactionStarted = true
 
@@ -583,6 +607,17 @@ router.post('/payments', async (req, res) => {
   } catch (error) {
     if (transactionStarted) {
       await client.query('ROLLBACK').catch((rollbackError: unknown) => { console.error('Payment rollback error:', rollbackError)
+      })
+    }
+
+    if (error instanceof PeriodClosedError) {
+      return res.status(409).json({ success: false, message: error.message })
+    }
+
+    if ((error as { code?: string }).code === '23505') {
+      return res.status(409).json({
+        success: false,
+        message: 'A payment with this reference already exists.',
       })
     }
 

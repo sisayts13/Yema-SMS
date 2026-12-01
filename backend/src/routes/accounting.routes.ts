@@ -2,13 +2,16 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
-import { requireRole } from '../middleware/authorize.middleware'
+import { requireAccess, requireRole } from '../middleware/authorize.middleware'
 import { crudRouter, f, validId } from '../lib/crud'
 import { audit } from '../lib/audit'
 
 const router = Router()
 
-router.use(authenticate, requireRole('school_admin', 'accountant'))
+router.use(
+  authenticate,
+  requireAccess(['school_admin', 'accountant', 'auditor'], ['school_admin', 'accountant']),
+)
 
 const CATEGORIES = [
   'Salaries', 'Utilities', 'Supplies', 'Maintenance', 'Transport',
@@ -433,7 +436,7 @@ router.get('/aging', async (req, res) => {
 // ---------------------------------------------------------------------------
 router.get('/approvals', requireRole('school_admin'), async (_req, res) => {
   try {
-    const [expenses, orders, leave] = await Promise.all([
+    const [expenses, orders, leave, journals, reversals, discounts] = await Promise.all([
       pool.query(
         `SELECT e.id::text AS id, e.voucher_no AS ref, e.category || ' - ' || e.description AS description,
                 e.amount::float8 AS amount, TO_CHAR(e.expense_date, 'YYYY-MM-DD') AS date,
@@ -455,6 +458,29 @@ router.get('/approvals', requireRole('school_admin'), async (_req, res) => {
          FROM leave_requests l JOIN staff s ON s.id = l.staff_id
          WHERE l.status = 'Pending' ORDER BY l.start_date, l.id`,
       ),
+      pool.query(
+        `SELECT j.id::text AS id, j.entry_no AS ref, j.description,
+                (SELECT COALESCE(SUM(debit), 0) FROM journal_lines WHERE entry_id = j.id)::float8 AS amount,
+                TO_CHAR(j.entry_date, 'YYYY-MM-DD') AS date,
+                (SELECT full_name FROM users WHERE id = j.created_by) AS "requestedBy"
+         FROM journal_entries j WHERE j.status = 'Pending' ORDER BY j.entry_date, j.id`,
+      ),
+      pool.query(
+        `SELECT r.id::text AS id, r.receipt_no AS ref,
+                CASE WHEN r.kind = 'Refund' THEN 'Refund' ELSE 'Reversal' END || ' - ' || r.student_name || ' - ' || r.reason AS description,
+                r.amount::float8 AS amount, TO_CHAR(r.payment_date, 'YYYY-MM-DD') AS date,
+                (SELECT full_name FROM users WHERE id = r.requested_by) AS "requestedBy"
+         FROM payment_reversals r WHERE r.status = 'Pending' ORDER BY r.id`,
+      ),
+      pool.query(
+        `SELECT d.id::text AS id, s.student_id AS ref,
+                d.kind || ' discount for ' || s.full_name || ' - ' || d.reason AS description,
+                CASE WHEN d.discount_type = 'Percent' THEN d.discount_value ELSE d.discount_value END::float8 AS amount,
+                TO_CHAR(d.created_at, 'YYYY-MM-DD') AS date,
+                (SELECT full_name FROM users WHERE id = d.requested_by) AS "requestedBy"
+         FROM discount_requests d JOIN students s ON s.student_id = d.student_id
+         WHERE d.status = 'Pending' ORDER BY d.id`,
+      ),
     ])
 
     return res.status(200).json({
@@ -462,6 +488,9 @@ router.get('/approvals', requireRole('school_admin'), async (_req, res) => {
       expenses: expenses.rows,
       purchaseOrders: orders.rows,
       leave: leave.rows,
+      journals: journals.rows,
+      reversals: reversals.rows,
+      discounts: discounts.rows,
     })
   } catch (error) {
     console.error('Approvals error:', error)

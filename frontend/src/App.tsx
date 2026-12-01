@@ -61,7 +61,12 @@ import Payables from './pages/finance/Payables'
 import Cash from './pages/finance/Cash'
 import Budgets from './pages/finance/Budgets'
 import Approvals from './pages/finance/Approvals'
-import Ledger from './pages/finance/Ledger'
+import Overview from './pages/finance/Overview'
+import FeeSetup from './pages/finance/FeeSetup'
+import Payments from './pages/finance/Payments'
+import Adjustments from './pages/finance/Adjustments'
+import GeneralLedger from './pages/finance/GeneralLedger'
+import FinanceReports from './pages/finance/FinanceReports'
 import Statements from './pages/finance/Statements'
 import Suppliers from './pages/procurement/Suppliers'
 import Orders from './pages/procurement/Orders'
@@ -212,13 +217,19 @@ function ProtectedLayout() {
         expenses?: unknown[]
         purchaseOrders?: unknown[]
         leave?: unknown[]
+        journals?: unknown[]
+        reversals?: unknown[]
+        discounts?: unknown[]
       } | null
 
       if (active && data) {
         setPendingApprovals(
           (data.expenses?.length ?? 0) +
             (data.purchaseOrders?.length ?? 0) +
-            (data.leave?.length ?? 0),
+            (data.leave?.length ?? 0) +
+            (data.journals?.length ?? 0) +
+            (data.reversals?.length ?? 0) +
+            (data.discounts?.length ?? 0),
         )
       }
     }
@@ -288,7 +299,11 @@ function ProtectedLayout() {
       label: 'Finance & Accounting',
       icon: Landmark,
       items: [
+        { name: 'Finance Overview', path: '/finance/overview', page: 'finance-overview' },
         { name: 'Fees & Invoices', path: '/finance', page: 'finance', end: true },
+        { name: 'Fee Setup', path: '/finance/fee-setup', page: 'fee-setup' },
+        { name: 'Payments & Receipts', path: '/finance/payments', page: 'payments' },
+        { name: 'Discounts & Corrections', path: '/finance/adjustments', page: 'adjustments' },
         { name: 'Income', path: '/finance/income', page: 'income' },
         { name: 'Expenses & Vouchers', path: '/finance/expenses', page: 'expenses' },
         { name: 'Receivables & Receipts', path: '/finance/receivables', page: 'receivables' },
@@ -296,7 +311,8 @@ function ProtectedLayout() {
         { name: 'Cash, Petty Cash & Bank', path: '/finance/cash', page: 'cash' },
         { name: 'Budgets & Settings', path: '/finance/budgets', page: 'budgets' },
         { name: 'Approvals', path: '/finance/approvals', page: 'approvals', badge: pendingApprovals },
-        { name: 'Ledger', path: '/finance/ledger', page: 'ledger' },
+        { name: 'General Ledger', path: '/finance/ledger', page: 'ledger' },
+        { name: 'Finance Reports', path: '/finance/reports', page: 'finance-reports' },
         { name: 'Statements & Reports', path: '/finance/statements', page: 'statements' },
       ],
     },
@@ -519,20 +535,17 @@ function ProtectedLayout() {
     </div>
   )
 
+  // Top of the sidebar: emblem, school name and the gold Amharic subtitle.
   const brand = (
-    <div className="flex h-20 shrink-0 items-center gap-3 border-b border-slate-200 px-5">
-      <img
-        src={yemaEmblem}
-        alt=""
-        className="h-12 w-12 shrink-0 object-contain"
-      />
-      <div className="leading-tight">
-        <h1 className="text-xl font-extrabold tracking-tighter text-[#0b1f3d]">
-          YEMA
-        </h1>
-        <p className="text-[11px] font-bold uppercase tracking-wide text-[#b8860b]">
-          School Management
-        </p>
+    <div className="shrink-0 border-b-2 border-[#d4a017] px-5 py-5">
+      <div className="flex items-center gap-3">
+        <img src={yemaEmblem} alt="" className="h-14 w-14 shrink-0 object-contain" />
+        <div className="min-w-0 leading-tight">
+          <h1 className="text-xl font-extrabold uppercase tracking-tighter text-[#0b1f3d]">
+            YEMA EDUCATION
+          </h1>
+          <p className="text-sm font-semibold text-[#b8860b]">ትምህርት በኢትዮጵያ</p>
+        </div>
       </div>
     </div>
   )
@@ -566,7 +579,7 @@ function ProtectedLayout() {
       )}
 
       {/* Header: full width, logo on the left, account controls on the right */}
-      <header className="sticky top-0 z-20 border-b-2 border-[#d4a017] bg-white">
+      <header className="sticky top-0 z-20 border-b-2 border-[#d4a017] bg-white md:hidden">
         <div className="mx-auto flex h-[5.5rem] max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -612,7 +625,8 @@ function ProtectedLayout() {
 
       <div className="mx-auto flex max-w-[1600px]">
         {/* Desktop sidebar: sits under the header, inside the page container */}
-        <aside className="sticky top-[5.5rem] hidden h-[calc(100dvh-5.5rem)] w-72 shrink-0 flex-col md:flex">
+        <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+          {brand}
           {navigation}
           {snapshotCard}
           {userCard}
@@ -738,8 +752,28 @@ function App() {
             element={<RequirePage page="approvals"><Approvals /></RequirePage>}
           />
           <Route
+            path="/finance/overview"
+            element={<RequirePage page="finance-overview"><Overview /></RequirePage>}
+          />
+          <Route
+            path="/finance/fee-setup"
+            element={<RequirePage page="fee-setup"><FeeSetup /></RequirePage>}
+          />
+          <Route
+            path="/finance/payments"
+            element={<RequirePage page="payments"><Payments /></RequirePage>}
+          />
+          <Route
+            path="/finance/adjustments"
+            element={<RequirePage page="adjustments"><Adjustments /></RequirePage>}
+          />
+          <Route
+            path="/finance/reports"
+            element={<RequirePage page="finance-reports"><FinanceReports /></RequirePage>}
+          />
+          <Route
             path="/finance/ledger"
-            element={<RequirePage page="ledger"><Ledger /></RequirePage>}
+            element={<RequirePage page="ledger"><GeneralLedger /></RequirePage>}
           />
           <Route
             path="/finance/statements"

@@ -1,11 +1,11 @@
 import { Router } from 'express'
 import { pool } from '../config/database'
 import { authenticate } from '../middleware/auth.middleware'
-import { requireRole } from '../middleware/authorize.middleware'
+import { requireAccess } from '../middleware/authorize.middleware'
 
 const router = Router()
 
-router.use(authenticate, requireRole('school_admin'))
+router.use(authenticate, requireAccess(['school_admin', 'auditor'], ['school_admin']))
 
 // GET /api/audit?q=&entity=
 router.get('/', async (req, res) => {
