@@ -355,7 +355,8 @@ router.delete('/:id', async (req, res) => {
   } catch (error) {
     const dbError = error as { code?: string }
 
-    if (dbError.code === '23503') {
+    // 23503: NO ACTION foreign key. 23001: RESTRICT foreign key. Both mean linked records exist.
+    if (dbError.code === '23503' || dbError.code === '23001') {
       return res.status(409).json({
         success: false,
         message: 'This student has dependent records and cannot be deleted.',
