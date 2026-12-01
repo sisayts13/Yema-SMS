@@ -364,9 +364,13 @@ router.delete('/:id', async (req, res) => {
 
     console.error('Delete student error:', error)
 
+    // Report the database reason so the cause is visible on screen, not only in the log.
+    const code = dbError.code ? ` (code ${dbError.code})` : ''
+    const detail = error instanceof Error ? `: ${error.message}` : ''
+
     return res.status(500).json({
       success: false,
-      message: 'Unable to delete student.',
+      message: `Unable to delete student${code}${detail}`,
     })
   }
 })
