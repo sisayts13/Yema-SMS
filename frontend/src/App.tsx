@@ -62,6 +62,7 @@ import Cash from './pages/finance/Cash'
 import Budgets from './pages/finance/Budgets'
 import Approvals from './pages/finance/Approvals'
 import Overview from './pages/finance/Overview'
+import FeeDesk from './pages/finance/FeeDesk'
 import FeeSetup from './pages/finance/FeeSetup'
 import Payments from './pages/finance/Payments'
 import Adjustments from './pages/finance/Adjustments'
@@ -299,11 +300,12 @@ function ProtectedLayout() {
       label: 'Finance & Accounting',
       icon: Landmark,
       items: [
-        { name: 'Finance Overview', path: '/finance/overview', page: 'finance-overview' },
+        { name: 'Fee Desk', path: '/finance/desk', page: 'fee-desk' },
+        { name: 'Daily Collection', path: '/finance/payments', page: 'payments' },
         { name: 'Fees & Invoices', path: '/finance', page: 'finance', end: true },
         { name: 'Fee Setup', path: '/finance/fee-setup', page: 'fee-setup' },
-        { name: 'Payments & Receipts', path: '/finance/payments', page: 'payments' },
         { name: 'Discounts & Corrections', path: '/finance/adjustments', page: 'adjustments' },
+        { name: 'School Finance Today', path: '/finance/overview', page: 'finance-overview' },
         { name: 'Income', path: '/finance/income', page: 'income' },
         { name: 'Expenses & Vouchers', path: '/finance/expenses', page: 'expenses' },
         { name: 'Receivables & Receipts', path: '/finance/receivables', page: 'receivables' },
@@ -752,6 +754,10 @@ function App() {
           <Route
             path="/finance/approvals"
             element={<RequirePage page="approvals"><Approvals /></RequirePage>}
+          />
+          <Route
+            path="/finance/desk"
+            element={<RequirePage page="fee-desk"><FeeDesk /></RequirePage>}
           />
           <Route
             path="/finance/overview"

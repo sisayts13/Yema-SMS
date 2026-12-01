@@ -25,6 +25,7 @@ export type PageKey =
   | 'payments'
   | 'adjustments'
   | 'finance-reports'
+  | 'fee-desk'
   | 'suppliers'
   | 'orders'
   | 'inventory'
@@ -64,6 +65,7 @@ const pageRoles: Record<PageKey, readonly string[]> = {
   'finance-overview': financeViewers,
   'fee-setup': money,
   payments: collectors,
+  'fee-desk': collectors,
   adjustments: money,
   'finance-reports': financeViewers,
   statements: money,
